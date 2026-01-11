@@ -149,7 +149,7 @@ export function gcodeLineCommand(line: string) {
 interface PrintProjectCommandOptions {
 	flowCalibration?: boolean;
 	layerInspect?: boolean;
-	timelaspe?: boolean;
+	timelapse?: boolean;
 	vibrationCalibration?: boolean;
 	bedLeveling?: boolean;
 	bedType?: string;
@@ -182,7 +182,7 @@ export function printProjectCommand(
 			// Options
 			flow_cali: options?.flowCalibration ?? true,
 			layer_inspect: options?.layerInspect ?? true,
-			timelapse: options?.timelaspe ?? false,
+			timelapse: options?.timelapse ?? false,
 			vibration_cali: options?.vibrationCalibration ?? true,
 			bed_leveling: options?.bedLeveling ?? true,
 			bed_type: options?.bedType ?? "textured_plate",
