@@ -180,6 +180,13 @@ export class PrinterController<
 		return this.accessCode;
 	}
 
+		/**
+	 * Gets the printer access code.
+	 */
+	setAccessCode(accessCode: string): void {
+		this.accessCode = accessCode;
+	}
+
 	/**
 	 * Gets the printer serial number.
 	 */
