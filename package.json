@@ -25,7 +25,8 @@
 	"license": "MIT",
 	"scripts": {
 		"build": "tsc -p . && tsc-alias",
-		"format": "prettier --write ."
+		"format": "prettier --write .",
+		"prepare": "tsc -p . && tsc-alias"
 	},
 	"dependencies": {
 		"basic-ftp": "^5.0.5",
