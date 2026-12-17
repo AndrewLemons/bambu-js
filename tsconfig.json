@@ -17,7 +17,8 @@
 		"verbatimModuleSyntax": true,
 		"resolveJsonModule": true,
 		"skipLibCheck": true,
-		"noEmit": true
+		"noEmit": true,
+		"paths": { "bambu-js": ["./src/index.ts"] }
 	},
 	"include": ["src", "test", "scripts", "examples", "*.config.ts"]
 }
