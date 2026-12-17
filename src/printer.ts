@@ -1,0 +1,872 @@
+import { randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
+import { basename } from "node:path";
+import mqtt from "mqtt";
+import { CameraClient, type CameraClientOptions } from "./camera";
+import type {
+	Command,
+	FanName,
+	FlashOptions,
+	PrintOptions,
+	TrayFilament,
+} from "./commands";
+import * as commands from "./commands";
+import {
+	BambuError,
+	CommandError,
+	ConnectionError,
+	TimeoutError,
+} from "./errors";
+import {
+	FileClient,
+	type FileClientOptions,
+	type TransferOptions,
+	type UploadSource,
+} from "./files";
+import {
+	type LightNode,
+	type ModelInfo,
+	type PrinterModel,
+	resolveModel,
+} from "./models";
+import { isStatusReport, mergeReport } from "./state/merge";
+import type {
+	PrintReport,
+	RawVersionModule,
+	ReportMessage,
+} from "./state/report";
+import {
+	type LightMode,
+	type PrinterStatus,
+	type PrintState,
+	parseStatus,
+	type SpeedLevel,
+} from "./state/status";
+
+/** Options for {@link BambuPrinter}. */
+export interface BambuPrinterOptions {
+	/** IP address or hostname. */
+	host: string;
+	/** Serial number, shown under Settings › Device on the printer. */
+	serial: string;
+	/** LAN access code, shown under Settings › Network (or WLAN) on the printer. */
+	accessCode: string;
+	/**
+	 * Printer model. Optional for models whose serial-number prefix is known
+	 * (A1, A1 mini, P1P, P1S, X1C, X1E, H2D); required for the rest.
+	 */
+	model?: PrinterModel;
+	/** Milliseconds to wait for the connection and first status. Defaults to 10 000. */
+	connectTimeout?: number;
+	/** Milliseconds to wait for a reply in {@link BambuPrinter.request}. Defaults to 10 000. */
+	commandTimeout?: number;
+	/**
+	 * Reconnect automatically after the connection drops. Defaults to `true`,
+	 * retrying every 5 seconds. Pass `false` to turn it off or `{ delay }` to
+	 * change the interval.
+	 */
+	reconnect?: boolean | { delay?: number };
+	/** Extra options for {@link BambuPrinter.files}. */
+	files?: Pick<FileClientOptions, "port" | "timeout" | "idleTimeout">;
+	/** Extra options for {@link BambuPrinter.camera}. */
+	camera?: Pick<
+		CameraClientOptions,
+		"port" | "timeout" | "maxFrameSize" | "ffmpegPath"
+	>;
+	/** MQTT port. Defaults to 8883. */
+	port?: number;
+}
+
+/** Events emitted by {@link BambuPrinter}. */
+export interface PrinterEvents {
+	/** The MQTT session is up. Fires again after each reconnect. */
+	connect: [];
+	/** An established connection dropped. Fires once per drop; if reconnecting is on, retries follow. */
+	disconnect: [];
+	/** A reconnect attempt is starting. Each failed attempt also emits `error`. */
+	reconnecting: [];
+	/**
+	 * The connection is closed for good: `disconnect()` was called, the access
+	 * code was rejected on reconnect, or the connection dropped with
+	 * reconnecting turned off.
+	 */
+	close: [];
+	/** The printer's state changed. */
+	status: [status: PrinterStatus, previous: PrinterStatus];
+	/** {@link PrinterStatus.state} changed, e.g. from `printing` to `finished`. */
+	stateChange: [state: PrintState, previous: PrintState];
+	/** Every message from the printer, before any processing. */
+	report: [message: ReportMessage];
+	/**
+	 * Something went wrong in the background, such as a failed reconnect.
+	 * Unlike a plain EventEmitter, unhandled errors aren't thrown.
+	 */
+	error: [error: BambuError];
+}
+
+/** Options for {@link BambuPrinter.waitFor}. */
+export interface WaitOptions {
+	/** Milliseconds before rejecting with a {@link TimeoutError}. Defaults to no limit. */
+	timeout?: number;
+	signal?: AbortSignal;
+}
+
+const NOT_CONNECTED = "Not connected to the printer. Call connect() first.";
+
+/** Signals that setAccessCode() restarted a connection attempt. */
+const SUPERSEDED = Symbol("superseded");
+
+function errorMessage(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * A connection to one Bambu Lab printer on the local network.
+ *
+ * It keeps an MQTT session open for live status and commands, and exposes
+ * the printer's storage ({@link files}) and camera ({@link camera}).
+ *
+ * @example
+ * ```ts
+ * import { BambuPrinter } from "bambu-js";
+ *
+ * const printer = new BambuPrinter({
+ *   host: "192.168.1.50",
+ *   serial: "01P00A000000000",
+ *   accessCode: "12345678",
+ * });
+ *
+ * await printer.connect();
+ * console.log(printer.status.state, printer.status.job.progress);
+ *
+ * printer.on("stateChange", (state) => {
+ *   if (state === "finished") console.log("Print done!");
+ * });
+ * ```
+ */
+export class BambuPrinter extends EventEmitter<PrinterEvents> {
+	/** Facts about this printer's model. */
+	readonly model: ModelInfo;
+	readonly host: string;
+	readonly serial: string;
+	/** Files on the printer's SD card or USB drive. */
+	readonly files: FileClient;
+	/** The printer's camera. */
+	readonly camera: CameraClient;
+
+	readonly #options: BambuPrinterOptions;
+	#accessCode: string;
+	#client: mqtt.MqttClient | undefined;
+	/** `true` once `connect()` has succeeded for the current client. */
+	#established = false;
+	#connecting: Promise<void> | undefined;
+	#cancelConnect:
+		| ((reason: BambuError | typeof SUPERSEDED) => void)
+		| undefined;
+	readonly #pending = new Set<(error: BambuError) => void>();
+	/**
+	 * Carries reports to the library's own waiters (`connect`, `request`,
+	 * `waitFor`). It fires before the public events, so a listener that
+	 * throws can't stop them from seeing an update.
+	 */
+	readonly #internal = new EventEmitter<{
+		report: [message: ReportMessage];
+		status: [status: PrinterStatus];
+	}>();
+	#raw: PrintReport = {};
+	#status: PrinterStatus | undefined;
+	#firmware: RawVersionModule[] | undefined;
+	// Start at a random offset so two clients talking to the same printer
+	// don't mistake each other's replies for their own.
+	#sequence = Math.floor(Math.random() * 1_000_000);
+
+	constructor(options: BambuPrinterOptions) {
+		super();
+		for (const key of ["host", "serial", "accessCode"] as const) {
+			if (typeof options[key] !== "string" || options[key].trim() === "") {
+				throw new BambuError(
+					"INVALID_ARGUMENT",
+					`\`${key}\` is required and must be a non-empty string.`,
+				);
+			}
+		}
+		this.#options = options;
+		this.host = options.host.trim();
+		this.serial = options.serial.trim().toUpperCase();
+		this.#accessCode = options.accessCode.trim();
+		this.model = resolveModel(options.model, this.serial);
+
+		this.files = new FileClient({
+			...options.files,
+			host: this.host,
+			accessCode: this.#accessCode,
+			model: this.model,
+		});
+		this.camera = new CameraClient({
+			...options.camera,
+			host: this.host,
+			accessCode: this.#accessCode,
+			model: this.model,
+			liveviewEnabled: () => this.status.camera.liveview,
+		});
+	}
+
+	/** `true` while the MQTT session is up. */
+	get connected(): boolean {
+		return this.#client?.connected ?? false;
+	}
+
+	/**
+	 * The latest state in a model-agnostic shape. Fields stay `null` until the
+	 * printer reports them; after `connect()` resolves they're filled in.
+	 */
+	get status(): PrinterStatus {
+		this.#status ??= parseStatus(this.#raw, this.model);
+		return this.#status;
+	}
+
+	/**
+	 * The printer's full raw `print` state, merged from every report. Use it
+	 * for fields {@link status} doesn't cover.
+	 */
+	get raw(): Readonly<PrintReport> {
+		return this.#raw;
+	}
+
+	/** Firmware modules, once the printer has answered `get_version`. */
+	get firmware(): readonly RawVersionModule[] | undefined {
+		return this.#firmware;
+	}
+
+	/**
+	 * Connects and waits for the first full status report, so
+	 * {@link status} is populated as soon as this resolves. Calling it again
+	 * while connecting returns the same promise; calling it while connected
+	 * does nothing.
+	 *
+	 * @throws {ConnectionError} `AUTHENTICATION_FAILED` if the access code is
+	 *   wrong, `CONNECTION_FAILED` if the printer can't be reached, or
+	 *   `NOT_CONNECTED` if `disconnect()` is called first.
+	 * @throws {TimeoutError} If nothing arrives within `connectTimeout`.
+	 */
+	connect(): Promise<void> {
+		if (this.#connecting) return this.#connecting;
+		if (this.#established && this.connected) return Promise.resolve();
+		const attempt = (async () => {
+			try {
+				// setAccessCode() restarts an attempt in progress with the new code.
+				for (;;) {
+					try {
+						return await this.#open();
+					} catch (error) {
+						if (error !== SUPERSEDED) throw error;
+					}
+				}
+			} finally {
+				this.#connecting = undefined;
+			}
+		})();
+		this.#connecting = attempt;
+		return attempt;
+	}
+
+	/**
+	 * Closes the MQTT connection, then the FTPS connection once any queued
+	 * file operations finish. Pending `connect()` and `request()` calls reject.
+	 */
+	async disconnect(): Promise<void> {
+		const wasOpen = this.#established;
+		await Promise.all([
+			this.#teardown(
+				new ConnectionError("disconnect() was called.", {
+					code: "NOT_CONNECTED",
+				}),
+			),
+			this.files.close(),
+		]);
+		if (wasOpen) this.#emit("close");
+	}
+
+	async [Symbol.asyncDispose](): Promise<void> {
+		await this.disconnect();
+	}
+
+	/**
+	 * Changes the access code, for example after it was reset on the printer.
+	 * If connected or connecting, the MQTT session reopens with the new code
+	 * and this resolves once it's back.
+	 */
+	async setAccessCode(accessCode: string): Promise<void> {
+		if (!accessCode.trim()) {
+			throw new BambuError(
+				"INVALID_ARGUMENT",
+				"The access code must not be empty.",
+			);
+		}
+		this.#accessCode = accessCode.trim();
+		this.files._setAccessCode(this.#accessCode);
+		this.camera._setAccessCode(this.#accessCode);
+		if (this.#connecting) {
+			this.#cancelConnect?.(SUPERSEDED);
+			await this.#connecting;
+		} else if (this.#client) {
+			await this.#teardown(
+				new ConnectionError("The access code changed.", {
+					code: "NOT_CONNECTED",
+				}),
+			);
+			await this.connect();
+		}
+	}
+
+	/**
+	 * Sends a raw command without waiting for a reply, and returns the
+	 * `sequence_id` it was sent with. Use the {@link commands} builders or
+	 * write your own payload.
+	 */
+	async publish(command: Command): Promise<string> {
+		const sequenceId = this.#nextSequence();
+		await this.#send(command, sequenceId);
+		return sequenceId;
+	}
+
+	/**
+	 * Sends a command and waits for the printer's reply to it.
+	 *
+	 * @returns The reply section (e.g. the `print` object).
+	 * @throws {CommandError} If the reply's `result` isn't `"success"`.
+	 * @throws {TimeoutError} If no reply arrives in time. Not every command
+	 *   gets a reply on every firmware, so prefer {@link waitFor} to confirm
+	 *   state changes.
+	 * @throws {ConnectionError} `NOT_CONNECTED` if the connection closes first.
+	 */
+	async request(
+		command: Command,
+		options: { timeout?: number } = {},
+	): Promise<Record<string, unknown>> {
+		const timeout = options.timeout ?? this.#options.commandTimeout ?? 10_000;
+		const [section] = Object.keys(command);
+		if (!section) throw new BambuError("INVALID_ARGUMENT", "Empty command.");
+		const name = command[section]?.command;
+		const label = String(name ?? section);
+		// The id is fixed before sending so a reply that arrives in the same
+		// packet as the publish acknowledgement can't be missed.
+		const sequenceId = this.#nextSequence();
+
+		let fail!: (error: BambuError) => void;
+		const reply = new Promise<Record<string, unknown>>((resolve, reject) => {
+			const settle = () => {
+				clearTimeout(timer);
+				this.#internal.off("report", onReport);
+				this.#pending.delete(fail);
+			};
+			fail = (error) => {
+				settle();
+				reject(error);
+			};
+			const timer = setTimeout(() => {
+				fail(
+					new TimeoutError(
+						`The printer didn't reply to "${label}" within ${timeout} ms.`,
+					),
+				);
+			}, timeout);
+			timer.unref();
+			const onReport = (message: ReportMessage) => {
+				const body = message[section] as Record<string, unknown> | undefined;
+				if (
+					!body ||
+					String(body.sequence_id) !== sequenceId ||
+					(name !== undefined && body.command !== name)
+				) {
+					return;
+				}
+				const result = body.result;
+				if (typeof result === "string" && result.toLowerCase() !== "success") {
+					const reason = body.reason || body.errno || result;
+					fail(
+						new CommandError(
+							`The printer rejected "${label}": ${String(reason)}`,
+							body,
+						),
+					);
+				} else {
+					settle();
+					resolve(body);
+				}
+			};
+			this.#internal.on("report", onReport);
+			this.#pending.add(fail);
+		});
+		// Mark as handled until the caller awaits it below.
+		reply.catch(() => {});
+
+		try {
+			await this.#send(command, sequenceId);
+		} catch (error) {
+			fail(error as BambuError);
+		}
+		return reply;
+	}
+
+	/**
+	 * Resolves once `predicate` returns `true` for the current status, checking
+	 * immediately and then on every update.
+	 *
+	 * @example
+	 * ```ts
+	 * await printer.print({ file: "/benchy.3mf" });
+	 * await printer.waitFor((s) => s.state === "printing", { timeout: 60_000 });
+	 * ```
+	 */
+	waitFor(
+		predicate: (status: PrinterStatus) => boolean,
+		options: WaitOptions = {},
+	): Promise<PrinterStatus> {
+		if (predicate(this.status)) return Promise.resolve(this.status);
+		const { signal } = options;
+		if (signal?.aborted) return Promise.reject(signal.reason);
+		return new Promise((resolve, reject) => {
+			let timer: NodeJS.Timeout | undefined;
+			const cleanup = () => {
+				clearTimeout(timer);
+				this.#internal.off("status", onStatus);
+				signal?.removeEventListener("abort", onAbort);
+			};
+			const onStatus = (status: PrinterStatus) => {
+				if (!predicate(status)) return;
+				cleanup();
+				resolve(status);
+			};
+			const onAbort = () => {
+				cleanup();
+				reject(signal?.reason);
+			};
+			if (options.timeout !== undefined) {
+				timer = setTimeout(() => {
+					cleanup();
+					reject(
+						new TimeoutError(
+							`The printer didn't reach the expected state within ${options.timeout} ms.`,
+						),
+					);
+				}, options.timeout);
+			}
+			this.#internal.on("status", onStatus);
+			signal?.addEventListener("abort", onAbort, { once: true });
+		});
+	}
+
+	/**
+	 * Asks the printer for its complete state. Rarely needed, since updates
+	 * arrive on their own. Firmware lags if this runs more than about every
+	 * 10 seconds.
+	 */
+	async refresh(): Promise<void> {
+		await this.publish(commands.pushAll());
+	}
+
+	/** Reads firmware versions of the printer's modules (mainboard, AMS, toolhead, ...). */
+	async getVersion(): Promise<RawVersionModule[]> {
+		const reply = await this.request(commands.getVersion());
+		const modules = Array.isArray(reply.module)
+			? (reply.module as RawVersionModule[])
+			: [];
+		this.#firmware = modules;
+		return modules;
+	}
+
+	/** Pauses the current print. */
+	async pause(): Promise<void> {
+		await this.publish(commands.pause());
+	}
+
+	/** Resumes a paused print. */
+	async resume(): Promise<void> {
+		await this.publish(commands.resume());
+	}
+
+	/** Cancels the current print. */
+	async stop(): Promise<void> {
+		await this.publish(commands.stop());
+	}
+
+	/**
+	 * Starts printing a sliced 3MF that's already on the printer.
+	 *
+	 * If you don't pass `useAms`, the AMS is used when one is attached.
+	 * Resolves once the command is sent; use {@link waitFor} to wait until
+	 * the print is actually running.
+	 */
+	async print(options: PrintOptions): Promise<void> {
+		const useAms =
+			options.useAms ??
+			(options.amsMapping ? undefined : this.status.ams.units.length > 0);
+		await this.publish(
+			commands.printFile(this.model, {
+				...options,
+				...(useAms === undefined ? {} : { useAms }),
+			}),
+		);
+	}
+
+	/**
+	 * Uploads a sliced 3MF and starts printing it.
+	 *
+	 * @param source - Local file path, `Buffer`, or readable stream.
+	 * @param options - Print options. `file` sets where it's uploaded and
+	 *   defaults to the source's file name in the storage root.
+	 */
+	async uploadAndPrint(
+		source: UploadSource,
+		options: Omit<PrintOptions, "file"> & {
+			file?: string;
+			onProgress?: TransferOptions["onProgress"];
+		} = {},
+	): Promise<void> {
+		const { onProgress, ...printOptions } = options;
+		const file =
+			printOptions.file ??
+			(typeof source === "string" ? `/${basename(source)}` : undefined);
+		if (!file) {
+			throw new BambuError(
+				"INVALID_ARGUMENT",
+				"Pass `file` to say where to upload a Buffer or stream.",
+			);
+		}
+		await this.files.upload(source, file, onProgress ? { onProgress } : {});
+		await this.print({ ...printOptions, file });
+	}
+
+	/** Sets the speed preset. */
+	async setSpeed(level: SpeedLevel): Promise<void> {
+		await this.publish(commands.setSpeed(level));
+	}
+
+	/**
+	 * Turns a light on or off, or makes it flash.
+	 *
+	 * @example
+	 * ```ts
+	 * await printer.setLight("chamber_light", true);
+	 * ```
+	 */
+	async setLight(
+		node: LightNode,
+		mode: boolean | LightMode,
+		flash?: FlashOptions,
+	): Promise<void> {
+		const resolved: LightMode =
+			typeof mode === "boolean" ? (mode ? "on" : "off") : mode;
+		await this.publish(commands.setLight(node, resolved, flash));
+	}
+
+	/**
+	 * Runs one or more lines of G-code. Newer firmware only accepts this with
+	 * Developer Mode on.
+	 */
+	async sendGcode(lines: string | readonly string[]): Promise<void> {
+		await this.publish(commands.gcode(lines));
+	}
+
+	/** Sets the nozzle target temperature in °C. */
+	async setNozzleTemperature(celsius: number): Promise<void> {
+		await this.publish(commands.setNozzleTemperature(celsius));
+	}
+
+	/** Sets the bed target temperature in °C. */
+	async setBedTemperature(celsius: number): Promise<void> {
+		await this.publish(commands.setBedTemperature(celsius));
+	}
+
+	/** Sets a fan's speed in percent. */
+	async setFan(fan: FanName, percent: number): Promise<void> {
+		await this.publish(commands.setFan(fan, percent));
+	}
+
+	/** Homes all axes. */
+	async home(): Promise<void> {
+		await this.publish(commands.home());
+	}
+
+	/** Skips objects in the running print by their slicer ids. */
+	async skipObjects(ids: readonly number[]): Promise<void> {
+		await this.publish(commands.skipObjects(ids));
+	}
+
+	/** Loads filament from a tray; see {@link TrayStatus.id} for tray ids. */
+	async loadFilament(trayId: number): Promise<void> {
+		await this.publish(commands.loadFilament(trayId));
+	}
+
+	/** Unloads the filament in the nozzle. */
+	async unloadFilament(): Promise<void> {
+		await this.publish(commands.unloadFilament());
+	}
+
+	/**
+	 * Tells the printer what filament is in a tray. Waits for the printer to
+	 * accept it.
+	 *
+	 * @throws {CommandError} If the printer refuses, e.g. while printing.
+	 */
+	async setTrayFilament(
+		tray: Parameters<typeof commands.setTrayFilament>[0],
+		filament: TrayFilament,
+	): Promise<void> {
+		await this.request(commands.setTrayFilament(tray, filament));
+	}
+
+	async #open(): Promise<void> {
+		await this.#teardown(
+			new ConnectionError("The connection was replaced.", {
+				code: "NOT_CONNECTED",
+			}),
+		);
+
+		const timeout = this.#options.connectTimeout ?? 10_000;
+		const reconnect = this.#options.reconnect ?? true;
+		const reconnectDelay =
+			typeof reconnect === "object" ? (reconnect.delay ?? 5000) : 5000;
+
+		const client = mqtt.connect({
+			protocol: "mqtts",
+			host: this.host,
+			port: this.#options.port ?? 8883,
+			username: "bblp",
+			password: this.#accessCode,
+			clientId: `bambu-js_${randomBytes(4).toString("hex")}`,
+			rejectUnauthorized: false,
+			...(this.model.maxTlsVersion
+				? { maxVersion: this.model.maxTlsVersion }
+				: {}),
+			connectTimeout: timeout,
+			reconnectPeriod: reconnect === false ? 0 : reconnectDelay,
+			// Never send a command late: a queued "stop" replayed after a
+			// reconnect could cancel the next print.
+			queueQoSZero: false,
+		});
+		this.#client = client;
+
+		const isCurrent = () => this.#client === client;
+		const reportTopic = `device/${this.serial}/report`;
+		let up = false;
+
+		client.on("connect", () => {
+			client.subscribe(reportTopic, { qos: 0 }, (error) => {
+				if (!isCurrent()) return;
+				if (error) {
+					this.#emitError(
+						new ConnectionError(
+							`Couldn't subscribe to printer reports: ${error.message}`,
+							{ cause: error },
+						),
+					);
+					return;
+				}
+				up = true;
+				this.#emit("connect");
+				this.publish(commands.pushAll()).catch(() => {});
+			});
+		});
+		client.on("message", (topic, payload) => {
+			if (isCurrent() && topic === reportTopic) this.#handleMessage(payload);
+		});
+		client.on("reconnect", () => {
+			if (isCurrent()) this.#emit("reconnecting");
+		});
+		client.on("close", () => {
+			if (!isCurrent()) return;
+			this.#rejectPending(
+				new ConnectionError("The connection to the printer was lost.", {
+					code: "NOT_CONNECTED",
+				}),
+			);
+			if (up) {
+				up = false;
+				this.#emit("disconnect");
+			}
+			if (reconnect === false && this.#established) {
+				void this.#teardown();
+				this.#emit("close");
+			}
+		});
+		client.on("error", (error) => {
+			if (!isCurrent() || !this.#established) return;
+			const wrapped = this.#wrapMqttError(error);
+			if (wrapped.code === "AUTHENTICATION_FAILED") {
+				// Retrying with the same code will never work.
+				void this.#teardown();
+				this.#emit("close");
+			}
+			this.#emitError(wrapped);
+		});
+
+		try {
+			await new Promise<void>((resolve, reject) => {
+				const finish = (reason?: BambuError | typeof SUPERSEDED) => {
+					clearTimeout(timer);
+					this.#internal.off("status", onStatus);
+					client.off("error", onError);
+					client.off("close", onClose);
+					this.#cancelConnect = undefined;
+					if (reason === undefined) resolve();
+					else reject(reason);
+				};
+				const timer = setTimeout(() => {
+					finish(
+						new TimeoutError(
+							`The printer at ${this.host} didn't send its status within ${timeout} ms.`,
+						),
+					);
+				}, timeout);
+				const onStatus = () => finish();
+				const onError = (error: Error) => finish(this.#wrapMqttError(error));
+				const onClose = () => {
+					if (reconnect !== false) return;
+					finish(
+						new ConnectionError(
+							`The connection to ${this.host} closed before the printer sent its status.`,
+						),
+					);
+				};
+				this.#cancelConnect = finish;
+				this.#internal.on("status", onStatus);
+				client.on("error", onError);
+				client.on("close", onClose);
+			});
+		} catch (error) {
+			if (isCurrent()) {
+				await this.#teardown(
+					new ConnectionError("The connection attempt failed.", {
+						code: "NOT_CONNECTED",
+					}),
+				);
+			}
+			throw error;
+		}
+
+		this.#established = true;
+		this.getVersion().catch(() => {});
+	}
+
+	async #send(command: Command, sequenceId: string): Promise<void> {
+		const client = this.#client;
+		if (!client?.connected) {
+			throw new ConnectionError(NOT_CONNECTED, { code: "NOT_CONNECTED" });
+		}
+		const payload: Command = {};
+		for (const [section, body] of Object.entries(command)) {
+			payload[section] = { sequence_id: sequenceId, ...body };
+		}
+		try {
+			await client.publishAsync(
+				`device/${this.serial}/request`,
+				JSON.stringify(payload),
+				{ qos: 0 },
+			);
+		} catch (error) {
+			throw new ConnectionError(
+				`Couldn't send the command: ${errorMessage(error)}`,
+				{ cause: error },
+			);
+		}
+	}
+
+	#nextSequence(): string {
+		this.#sequence = (this.#sequence + 1) % 1_000_000_000;
+		return String(this.#sequence);
+	}
+
+	#handleMessage(payload: Buffer): void {
+		let message: ReportMessage;
+		try {
+			message = JSON.parse(payload.toString("utf8")) as ReportMessage;
+		} catch (error) {
+			this.#emitError(
+				new BambuError(
+					"CONNECTION_FAILED",
+					`The printer sent a message that isn't valid JSON: ${errorMessage(error)}`,
+					{ cause: error },
+				),
+			);
+			return;
+		}
+		if (typeof message !== "object" || message === null) return;
+
+		this.#internal.emit("report", message);
+		this.#emit("report", message);
+
+		const print = message.print;
+		if (print && typeof print === "object" && isStatusReport(print)) {
+			const previous = this.status;
+			this.#raw = mergeReport(this.#raw, print);
+			this.#status = undefined;
+			const status = this.status;
+			this.#internal.emit("status", status);
+			this.#emit("status", status, previous);
+			if (status.state !== previous.state) {
+				this.#emit("stateChange", status.state, previous.state);
+			}
+		}
+	}
+
+	#wrapMqttError(error: Error): BambuError {
+		if (error instanceof BambuError) return error;
+		const code = (error as { code?: unknown }).code;
+		if (code === 4 || code === 5 || code === 134 || code === 135) {
+			return new ConnectionError(
+				`The printer at ${this.host} rejected the access code.`,
+				{ cause: error, code: "AUTHENTICATION_FAILED" },
+			);
+		}
+		return new ConnectionError(
+			`Connection to ${this.host} failed: ${error.message}`,
+			{ cause: error },
+		);
+	}
+
+	/**
+	 * Emits an event without letting a throwing listener break the MQTT
+	 * client's message handling. The exception is rethrown on its own tick,
+	 * the same as an unhandled error anywhere else.
+	 */
+	#emit<K extends keyof PrinterEvents>(
+		event: K,
+		...args: PrinterEvents[K]
+	): void {
+		try {
+			(this.emit as (event: K, ...args: PrinterEvents[K]) => boolean)(
+				event,
+				...args,
+			);
+		} catch (error) {
+			queueMicrotask(() => {
+				throw error;
+			});
+		}
+	}
+
+	#emitError(error: BambuError): void {
+		if (this.listenerCount("error") > 0) this.#emit("error", error);
+	}
+
+	#rejectPending(error: BambuError): void {
+		for (const fail of [...this.#pending]) fail(error);
+	}
+
+	/** Drops the current client, rejecting anything waiting on it. */
+	async #teardown(reason?: BambuError): Promise<void> {
+		const client = this.#client;
+		this.#client = undefined;
+		this.#established = false;
+		if (reason) {
+			this.#cancelConnect?.(reason);
+			this.#rejectPending(reason);
+		}
+		if (!client) return;
+		client.removeAllListeners();
+		client.on("error", () => {});
+		await client.endAsync(true).catch(() => {});
+	}
+}
