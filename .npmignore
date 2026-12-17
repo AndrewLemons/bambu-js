@@ -1,7 +1,0 @@
-/src/
-/.github/
-/.env*
-/.prettierrc*
-/tsconfig.json
-*.test.*
-*.spec.*
