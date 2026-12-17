@@ -1,0 +1,50 @@
+name: Bug report
+description: Something doesn't work the way the docs say it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead? Include the full error, including `error.code`.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: The smallest snippet that shows the problem. Remove your access code and serial number.
+      render: ts
+  - type: input
+    id: model
+    attributes:
+      label: Printer model
+      placeholder: P1S
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Printer firmware version
+      placeholder: 01.08.00.00
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Network mode
+      options:
+        - LAN Only Mode with Developer Mode
+        - LAN Only Mode
+        - Cloud mode
+        - Not sure
+  - type: input
+    id: version
+    attributes:
+      label: bambu-js version
+      placeholder: 4.0.0
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version and OS
+      placeholder: Node 22.11, Ubuntu 24.04
