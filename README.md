@@ -157,6 +157,17 @@ try {
 
 [Troubleshooting](docs/troubleshooting.md) lists the codes and what usually causes each one.
 
+### From the command line
+
+The package ships a small `bambu-js` command, handy for checking a printer before you write any code:
+
+```sh
+npx bambu-js discover
+npx bambu-js status --host 192.168.1.50 --serial 01P00A000000001 --access-code 12345678
+```
+
+`status`, `watch`, and `snapshot` read the connection details from `--host`, `--serial`, and `--access-code`, or from `BAMBU_HOST`, `BAMBU_SERIAL`, and `BAMBU_ACCESS_CODE`. Add `--json` for machine-readable output, or run `npx bambu-js --help` for everything else.
+
 ## Supported printers
 
 | Model              | Camera | Notes                                                                   |
