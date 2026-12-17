@@ -4,7 +4,7 @@ Thanks for helping out. Bug reports from real printers are the most useful thing
 
 ## Setup
 
-You need Node.js 20 or newer and pnpm (`corepack enable` gets you the right version).
+You need Node.js 22.18 or newer and pnpm (`corepack enable` gets you the right version). The published package runs on Node 20, but the build tooling needs 22.18.
 
 ```sh
 git clone https://github.com/AndrewLemons/bambu-js.git
