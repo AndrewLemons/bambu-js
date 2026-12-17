@@ -65,7 +65,7 @@
 		"docs": "typedoc",
 		"hms:update": "tsx scripts/update-hms.ts",
 		"prepare": "tsdown",
-		"ci": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:exports"
+		"verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:exports"
 	},
 	"dependencies": {
 		"basic-ftp": "^5.0.5",
