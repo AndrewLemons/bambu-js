@@ -1,12 +1,12 @@
 ---
-
-## title: Printing
+title: Printing
+---
 
 # Printing
 
 ## What the printer can print
 
-Printers run sliced 3MF files: projects exported from Bambu Studio or OrcaSlicer with "Export plate sliced file" (or "Export all sliced files"), which contain G-code for each plate. An unsliced project, or a plain STL, won't print.
+Printers run sliced 3MF files. You get one from Bambu Studio or OrcaSlicer with "Export plate sliced file" or "Export all sliced files", and it contains the G-code for each plate. An unsliced project or a plain STL won't print.
 
 ## Upload and print
 
@@ -40,7 +40,7 @@ await printer.print({ file: "/jobs/plates.3mf", plate: 2 });
 | `amsMapping`           |              | Tray to use for each filament (see below)                                      |
 | `useAms`               | AMS attached | Feed from the AMS rather than the external spool                               |
 | `bedType`              | `"auto"`     | `cool_plate`, `supertack_plate`, `eng_plate`, `hot_plate`, or `textured_plate` |
-| `bedLeveling`          | `true`       | Auto bed levelling before the print                                            |
+| `bedLeveling`          | `true`       | Auto bed leveling before the print                                            |
 | `flowCalibration`      | `true`       | Flow dynamics calibration                                                      |
 | `vibrationCalibration` | `true`       | Vibration compensation                                                         |
 | `layerInspect`         | `true`       | First-layer inspection, on models with lidar or AI cameras                     |
@@ -48,16 +48,11 @@ await printer.print({ file: "/jobs/plates.3mf", plate: 2 });
 | `md5`                  |              | MD5 of the plate's G-code, if your firmware wants it                           |
 | `extra`                |              | Extra fields added to the command as-is                                        |
 
-`print()` resolves once the command is sent. The printer takes a moment to accept it and can spend a minute or more heating and levelling, so wait for the state if you need to know it started:
+`print()` resolves once the command is sent. The printer takes a moment to accept it and can spend a minute or more heating and leveling, so wait for the state if you need to know it started:
 
 ```ts
 await printer.print({ file: "/jobs/plates.3mf" });
-await printer.waitFor(
-	(s) => s.state === "preparing" || s.state === "printing",
-	{
-		timeout: 60_000,
-	},
-);
+await printer.waitFor((s) => s.state === "preparing" || s.state === "printing", { timeout: 60_000 });
 ```
 
 ## AMS mapping
@@ -73,18 +68,17 @@ await printer.print({
 });
 ```
 
-Tray ids are the same ones `status.ams` reports: `unit * 4 + slot` for regular AMS units, the unit id (128 and up) for an AMS HT, and 254 or 255 for an external spool. To match by colour or material, look up trays in the status:
+Tray ids are the same ones `status.ams` reports: `unit * 4 + slot` for regular AMS units, the unit id (128 and up) for an AMS HT, and 254 or 255 for an external spool. To match by color or material, look up trays in the status:
 
 ```ts
 const trays = printer.status.ams.units.flatMap((unit) => unit.trays);
-const black = trays.find(
-	(t) => t.material === "PLA" && t.color?.startsWith("#000000"),
-);
-if (black)
+const black = trays.find((t) => t.material === "PLA" && t.color?.startsWith("#000000"));
+if (black) {
 	await printer.print({ file: "/jobs/part.3mf", amsMapping: [black.id] });
+}
 ```
 
-Dual-nozzle and newer printers (H2D, H2C, X2D, P2S, A2L) expect an extra mapping format. It's generated from `amsMapping` for you.
+Dual-nozzle and newer printers (H2D, H2C, X2D, P2S, A2L) also expect a second mapping format. bambu-js builds it from `amsMapping`.
 
 Without `amsMapping`, the printer uses its own default assignment. `useAms` defaults to `true` when an AMS is attached. Set it to `false` to print from the external spool.
 
@@ -113,16 +107,12 @@ await printer.setNozzleTemperature(220);
 await printer.setBedTemperature(60);
 await printer.setFan("partCooling", 100); // also "auxiliary" and "chamber"
 await printer.setLight("chamber_light", true);
-await printer.setLight("work_light", "flashing", {
-	onTime: 300,
-	offTime: 300,
-	loops: 5,
-});
+await printer.setLight("work_light", "flashing", { onTime: 300, offTime: 300, loops: 5 });
 await printer.home();
 await printer.sendGcode(["G91", "G1 Z10 F600", "G90"]);
 ```
 
-Temperatures and fans are set through G-code. Firmware from 2025 onward accepts G-code only with Developer Mode on.
+bambu-js sets temperatures and fans by sending G-code, and firmware from 2025 onward only accepts G-code with Developer Mode on.
 
 ## Filament
 
@@ -133,12 +123,7 @@ await printer.unloadFilament();
 // Tell the printer what's in a tray, like editing the slot on the touchscreen
 await printer.setTrayFilament(
 	{ unit: 0, slot: 1 },
-	{
-		material: "PETG",
-		color: "#1E90FF",
-		minTemperature: 230,
-		maxTemperature: 260,
-	},
+	{ material: "PETG", color: "#1E90FF", minTemperature: 230, maxTemperature: 260 },
 );
 await printer.setTrayFilament("external", {
 	material: "TPU",
@@ -169,4 +154,4 @@ const reply = await printer.request({
 });
 ```
 
-Both add the `sequence_id` for you. `request` matches the reply by section, command, and sequence id, and throws a `CommandError` if the reply's `result` isn't `"success"`. Not every command gets a reply on every firmware, so for state changes prefer `publish` followed by `waitFor`.
+Both add the `sequence_id` for you. `request` matches the reply by section, command, and sequence id, and throws a `CommandError` if the reply's `result` isn't `"success"`. Some firmware doesn't reply to every command, so for anything that changes the printer's state, `publish` followed by `waitFor` is more reliable.

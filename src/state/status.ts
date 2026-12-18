@@ -7,7 +7,7 @@ import { stageName } from "./stages";
 /**
  * What the printer is doing, simplified from `gcode_state`.
  *
- * `preparing` covers heating, levelling, and slicing before the first layer.
+ * `preparing` covers heating, leveling, and slicing before the first layer.
  */
 export type PrintState =
 	| "idle"
@@ -79,9 +79,9 @@ export interface TrayStatus {
 	empty: boolean;
 	/** Material, e.g. `"PLA"`. */
 	material: string | null;
-	/** Colour as `#RRGGBBAA`, or `null` when unknown. */
+	/** Color as `#RRGGBBAA`, or `null` when unknown. */
 	color: string | null;
-	/** Every colour of a multi-colour filament, as `#RRGGBBAA`. */
+	/** Every color of a multi-color filament, as `#RRGGBBAA`. */
 	colors: string[];
 	/** Brand or product name, e.g. `"PLA Basic"`. */
 	name: string | null;
@@ -114,7 +114,7 @@ export interface AmsStatus {
 	activeTray: number | null;
 }
 
-/** Fan speeds in percent (0–100). `null` means the printer didn't report it. */
+/** Fan speeds in percent (0-100). `null` means the printer didn't report it. */
 export interface FanStatus {
 	partCooling: number | null;
 	auxiliary: number | null;
@@ -221,7 +221,7 @@ function unpackTemperature(value: unknown): Temperature {
 function fanPercent(value: unknown): number | null {
 	const n = num(value);
 	if (n === null) return null;
-	// Fans report 0–15. Bambu's apps round to the nearest 10%.
+	// Fans report 0-15. Bambu's apps round to the nearest 10%.
 	return Math.min(100, Math.round((n / 15) * 10) * 10);
 }
 

@@ -203,7 +203,7 @@ export function amsControl(action: "resume" | "reset" | "pause"): Command {
 export interface TrayFilament {
 	/** Material, e.g. `"PLA"`. */
 	material: string;
-	/** Colour as `RRGGBB`, `RRGGBBAA`, or with a leading `#`. */
+	/** Color as `RRGGBB`, `RRGGBBAA`, or with a leading `#`. */
 	color: string;
 	/** Nozzle temperature range in °C. */
 	minTemperature: number;
@@ -241,7 +241,7 @@ export function setTrayFilament(
 	const hex = filament.color.replace(/^#/, "").toUpperCase();
 	if (!/^[0-9A-F]{6}([0-9A-F]{2})?$/.test(hex)) {
 		throw invalid(
-			`Colour must be RRGGBB or RRGGBBAA hex; got "${filament.color}".`,
+			`Color must be RRGGBB or RRGGBBAA hex; got "${filament.color}".`,
 		);
 	}
 	const material = filament.material.toUpperCase();

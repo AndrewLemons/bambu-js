@@ -1,6 +1,6 @@
 ---
-
-## title: Files and camera
+title: Files and camera
+---
 
 # Files and camera
 
@@ -50,7 +50,7 @@ await printer.files.upload("./big.3mf", "/big.3mf", {
 
 ### Connection handling
 
-The client connects on first use, runs one operation at a time (concurrent calls queue up), and disconnects after 30 seconds without activity, because printers allow only a few connections. Change that with the `idleTimeout` option, or call `printer.files.close()` yourself.
+Printers allow only a few connections, so the client connects on first use, runs one operation at a time, and disconnects after 30 seconds without activity. Calls made while another is running wait their turn. Change that with the `idleTimeout` option, or call `printer.files.close()` yourself.
 
 You can also use the client on its own:
 
@@ -87,20 +87,18 @@ Breaking out of the loop closes the connection. To stop it from elsewhere, pass 
 ```ts
 const controller = new AbortController();
 setTimeout(() => controller.abort(), 60_000);
-for await (const frame of printer.camera.frames({
-	signal: controller.signal,
-})) {
+for await (const frame of printer.camera.frames({ signal: controller.signal })) {
 	// ...
 }
 ```
 
 ### Two kinds of camera
 
-**A1, A1 mini, A2L, P1P, P1S** serve JPEG frames on port 6000. Nothing extra is needed. The frame rate is fixed by the printer, and `fps` is ignored. The stream can start with a buffered older frame, so pass `{ skip: 1 }` to `snapshot()` if you need a guaranteed-fresh image.
+**A1, A1 mini, A2L, P1P, P1S** serve JPEG frames on port 6000. Nothing extra is needed. The frame rate is fixed by the printer, and `fps` is ignored. The first frame can be an old buffered one, so pass `{ skip: 1 }` to `snapshot()` when you need a current image.
 
 **X1, X1C, X1E, X2D, P2S, H2D, H2S, H2C** stream RTSP on port 322. bambu-js runs [ffmpeg](https://ffmpeg.org/download.html) to read it, so ffmpeg has to be on your PATH (or pass `camera: { ffmpegPath }`). "LAN Mode Liveview" must be switched on at the printer. If the printer has reported that it's off, `snapshot()` fails straight away with `LIVEVIEW_DISABLED` instead of waiting for ffmpeg. Each `frames()` call starts its own ffmpeg process, so share one stream among viewers rather than opening one per viewer.
 
-Opening a camera stream on a P1 keeps the printer's small CPU busy. Grabbing a snapshot every few seconds is fine; streaming continuously for hours may affect it.
+Streaming the camera keeps a P1's CPU busy. A snapshot every few seconds is fine, but a stream left open for hours can slow the printer down.
 
 | Option                | Default     | Meaning                          |
 | --------------------- | ----------- | -------------------------------- |

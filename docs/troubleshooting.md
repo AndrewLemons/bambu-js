@@ -1,10 +1,10 @@
 ---
-
-## title: Troubleshooting
+title: Troubleshooting
+---
 
 # Troubleshooting
 
-Every error bambu-js throws is a `BambuError` (or a subclass) with a `code`. Here's what each code usually means and what to try.
+Every error bambu-js throws is a `BambuError`, or a subclass of it, with a `code`. This table lists each code, its usual cause, and what to try.
 
 | Code                    | Usual cause                                                   | What to try                                                                                                                                              |
 | ----------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -29,9 +29,9 @@ Subclasses let you catch groups of errors: `ConnectionError`, `TimeoutError`, `C
 
 Status works, but `pause()`, `print()`, or `sendGcode()` have no effect. The printer accepts the message but ignores it, so there's no error.
 
-This is almost always the authorization control in firmware from 2025 onward. Turn on **LAN Only Mode**, then **Developer Mode**, on the printer. Cloud-mode printers on that firmware don't accept commands from third-party software at all.
+The cause is almost always the authorization check in firmware from 2025 onward. Turn on **LAN Only Mode**, then **Developer Mode**, on the printer. Cloud-mode printers on that firmware don't accept commands from third-party software at all.
 
-If Developer Mode is already on, check that the printer is in a state where the command makes sense: you can't pause an idle printer or start a print while one is running. Using `request()` instead of `publish()` sometimes surfaces the printer's reason, when the firmware sends one.
+If Developer Mode is already on, check that the command makes sense in the printer's current state. You can't pause an idle printer or start a print while another is running. Using `request()` instead of `publish()` sometimes surfaces the printer's reason, when the firmware sends one.
 
 ## Connects but nothing happens
 
@@ -50,7 +50,7 @@ Weak Wi-Fi shows up as `status.wifiSignal` below about -70 dBm.
 
 - The file has to be a sliced 3MF. A project saved without slicing has no G-code to run.
 - `plate` has to be a plate that was sliced. "Export plate sliced file" includes only the current plate, and it's numbered by its position in the project, which may not be 1.
-- Check `status.printError` and `status.hms` after trying; the printer often explains itself there.
+- Check `status.printError` and `status.hms` afterwards. The printer often reports the reason there.
 - If `amsMapping` points at an empty tray, the printer stops and waits. `status.ams` shows which trays are loaded.
 
 ## Camera problems
@@ -67,4 +67,4 @@ Listen to the `report` event to see every raw message from the printer:
 printer.on("report", (message) => console.dir(message, { depth: null }));
 ```
 
-That's also the most useful thing to attach to a bug report. Remove your serial number first.
+A few of these messages are the most useful thing you can attach to a bug report. Remove your serial number first.

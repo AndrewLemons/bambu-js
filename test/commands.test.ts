@@ -93,7 +93,7 @@ describe("commands", () => {
 				minTemperature: 1,
 				maxTemperature: 2,
 			}),
-		).toThrow(/Colour/);
+		).toThrow(/Color/);
 	});
 
 	describe("printFile", () => {
