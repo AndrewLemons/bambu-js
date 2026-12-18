@@ -1,8 +1,9 @@
 name: Docs
 
+# Started by the release workflow on each release tag. To redeploy by hand,
+# run it from the Actions tab and pick a v* tag; the github-pages environment
+# only accepts tags.
 on:
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
