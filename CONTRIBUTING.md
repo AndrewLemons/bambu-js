@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping out. Bug reports from real printers are the most useful thing you can send, because every model and firmware version behaves a little differently and nobody owns all of them.
+Thanks for helping out. Bug reports from real printers are the most useful thing you can send. Each model and firmware version behaves a little differently, and nobody owns all of them.
 
 ## Setup
 
@@ -12,7 +12,7 @@ cd bambu-js
 pnpm install
 ```
 
-`pnpm install` also installs two git hooks. One formats staged files with Biome, the other checks your commit message.
+`pnpm install` also installs two git hooks. One formats staged code with Biome, and the other checks your commit message.
 
 ## Everyday commands
 
@@ -27,7 +27,7 @@ pnpm install
 | `pnpm docs`       | Builds the API reference into `docs-site/`           |
 | `pnpm hms:update` | Refreshes the HMS message catalog from Bambu Lab     |
 
-The tests don't need a printer. `test/support/fake-printer.ts` starts an MQTT broker, an FTPS server, and a camera stream on localhost that behave like the real thing. If you find a behaviour the fake gets wrong, fix the fake too.
+The tests don't need a printer. `test/support/fake-printer.ts` starts an MQTT broker, an FTPS server, and a camera stream on localhost that answer the way a printer does. If you find something the fake gets wrong, fix the fake too.
 
 To try your change against a real printer, the scripts in `examples/` read connection details from environment variables:
 
@@ -59,11 +59,11 @@ docs/               Guides, also published with the API reference
 2. If the model reports state in a new shape, extend `src/state/report.ts` and teach `parseStatus` in `src/state/status.ts` to read it. Add a fixture-based test in `test/status.test.ts`.
 3. Update the model table in `README.md`.
 
-A capture of a real `pushall` report helps a lot. Subscribe to `device/<serial>/report` with any MQTT client (or log the `report` event), remove the serial number and anything else personal, and attach it to the PR.
+Please attach a real `pushall` report to the PR. Log the `report` event, or subscribe to `device/<serial>/report` with any MQTT client, then remove the serial number and anything else personal.
 
 ## Commits and pull requests
 
-We use [Conventional Commits](https://www.conventionalcommits.org/). Pull requests are squash-merged, so the PR title becomes the commit message and has to follow the format. A check enforces it.
+The project uses [Conventional Commits](https://www.conventionalcommits.org/). Pull requests are squash-merged, so the PR title becomes the commit message, and a check makes sure it follows the format.
 
 - `feat: ...` adds something users can see, and triggers a minor release.
 - `fix: ...` fixes a bug, and triggers a patch release.
@@ -72,15 +72,16 @@ We use [Conventional Commits](https://www.conventionalcommits.org/). Pull reques
 
 ## Releases
 
-Releases are automated with [release-please](https://github.com/googleapis/release-please). Every push to `main` updates an open "release" pull request with the next version number and changelog. Merging that PR tags the release, creates a GitHub release, publishes to npm with provenance, and deploys the docs.
+[release-please](https://github.com/googleapis/release-please) handles releases. Every push to `main` updates an open release pull request with the next version number and changelog. Merging that PR tags the release, creates a GitHub release, publishes to npm with provenance, and deploys the docs.
 
-Nobody edits the version in `package.json` or `CHANGELOG.md` by hand.
+Don't edit the version in `package.json` or `CHANGELOG.md` by hand.
 
 ### One-time repository setup
 
-These settings live outside the repo. They're listed here so they're easy to check:
+These settings live on GitHub and npm rather than in the repo:
 
-- **npm trusted publishing.** On npmjs.com, under the package's settings, add a trusted publisher for GitHub Actions with repository `AndrewLemons/bambu-js`, workflow `release.yml`, and environment `npm`. No npm token is stored in GitHub.
-- **Actions permissions.** Under Settings › Actions › General, enable "Allow GitHub Actions to create and approve pull requests", so release-please and the HMS update job can open PRs.
-- **Pages.** Under Settings › Pages, set the source to "GitHub Actions".
-- **Merge button.** Allow squash merging only, defaulting to the PR title.
+- **npm.** On npmjs.com, add a trusted publisher for GitHub Actions to the package: repository `AndrewLemons/bambu-js`, workflow `release.yml`, environment `npm`. No npm token is stored in GitHub.
+- **Environments.** The `npm` environment allows deployments from `main`. The `github-pages` environment allows `main` and tags matching `v*`, because the docs deploy runs on the release tag.
+- **Actions.** Settings › Actions › General has "Allow GitHub Actions to create and approve pull requests" ticked, so release-please and the weekly HMS update can open PRs.
+- **Pages.** The source is "GitHub Actions".
+- **Merging.** Squash merging only, with the PR title as the default commit message.
