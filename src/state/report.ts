@@ -24,7 +24,7 @@ export interface RawTray {
 	/** Material, e.g. `"PLA"`. Empty when the slot is empty. */
 	tray_type?: string;
 	tray_sub_brands?: string;
-	/** Colour as 8 hex digits, `RRGGBBAA`. `"00000000"` means unknown or empty. */
+	/** Color as 8 hex digits, `RRGGBBAA`. `"00000000"` means unknown or empty. */
 	tray_color?: string;
 	tray_weight?: string;
 	tray_diameter?: string;
@@ -36,7 +36,7 @@ export interface RawTray {
 	nozzle_temp_min?: string;
 	xcam_info?: string;
 	ctype?: number;
-	/** Extra colours for multi-colour filament. */
+	/** Extra colors for multi-color filament. */
 	cols?: string[];
 	state?: number;
 	total_len?: number;
@@ -47,7 +47,7 @@ export interface RawTray {
 
 /** One AMS unit. */
 export interface RawAmsUnit {
-	/** Unit id as a string. 0–3 are four-slot units; 128–135 are AMS HT units. */
+	/** Unit id as a string. 0-3 are four-slot units; 128-135 are AMS HT units. */
 	id?: string;
 	/** Humidity level, `"1"` (wet) to `"5"` (dry). */
 	humidity?: string;
@@ -55,7 +55,7 @@ export interface RawAmsUnit {
 	humidity_raw?: string;
 	temp?: string;
 	/**
-	 * Packed hex word. Bits 0–3 are the AMS type, bits 8–11 the nozzle it
+	 * Packed hex word. Bits 0-3 are the AMS type, bits 8-11 the nozzle it
 	 * feeds (0 = right/main, 1 = left).
 	 */
 	info?: string;
@@ -188,7 +188,7 @@ export interface PrintReport {
 	nozzle_diameter?: string;
 	nozzle_type?: string;
 
-	/** Fan speeds on a 0–15 scale, as strings. */
+	/** Fan speeds on a 0-15 scale, as strings. */
 	cooling_fan_speed?: string;
 	big_fan1_speed?: string;
 	big_fan2_speed?: string;

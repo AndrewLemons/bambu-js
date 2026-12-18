@@ -17,7 +17,7 @@ export type PrinterModel =
 	| "H2S"
 	| "H2C";
 
-/** A product line. Models in the same series share most protocol behaviour. */
+/** A product line. Models in the same series share most protocol behavior. */
 export type PrinterSeries = "A" | "P" | "X" | "H";
 
 /**

@@ -1,1 +1,8 @@
 blank_issues_enabled: true
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/AndrewLemons/bambu-js/security/advisories/new
+    about: Report it privately, not in a public issue.
+  - name: Troubleshooting guide
+    url: https://github.com/AndrewLemons/bambu-js/blob/main/docs/troubleshooting.md
+    about: Commands that do nothing, connection drops, and camera problems are usually covered here.

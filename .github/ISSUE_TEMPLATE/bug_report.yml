@@ -6,45 +6,38 @@ body:
     id: what-happened
     attributes:
       label: What happened?
-      description: What did you do, what did you expect, and what happened instead? Include the full error, including `error.code`.
+      description: What you did, what you expected, and what happened instead. Include the full error and its `code`.
     validations:
       required: true
   - type: textarea
     id: reproduction
     attributes:
-      label: Minimal reproduction
+      label: Code to reproduce it
       description: The smallest snippet that shows the problem. Remove your access code and serial number.
       render: ts
   - type: input
-    id: model
+    id: printer
     attributes:
-      label: Printer model
-      placeholder: P1S
+      label: Printer model and firmware
+      placeholder: P1S, 01.08.00.00
     validations:
       required: true
-  - type: input
-    id: firmware
-    attributes:
-      label: Printer firmware version
-      placeholder: 01.08.00.00
   - type: dropdown
     id: mode
     attributes:
       label: Network mode
+      description: Most "commands do nothing" reports come down to this setting.
       options:
         - LAN Only Mode with Developer Mode
         - LAN Only Mode
         - Cloud mode
         - Not sure
-  - type: input
-    id: version
-    attributes:
-      label: bambu-js version
-      placeholder: 4.0.0
     validations:
       required: true
   - type: input
-    id: node
+    id: versions
     attributes:
-      label: Node.js version and OS
-      placeholder: Node 22.11, Ubuntu 24.04
+      label: bambu-js, Node.js, and OS versions
+      placeholder: bambu-js 4.0.0, Node 22.11, Ubuntu 24.04
+    validations:
+      required: true

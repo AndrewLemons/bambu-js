@@ -1,6 +1,6 @@
 ---
-
-## title: Status and events
+title: Status and events
+---
 
 # Status and events
 
@@ -31,7 +31,7 @@ s.storageMounted; // whether the SD card or USB drive is in
 s.camera; // { liveview, recording, timelapse }
 ```
 
-`state` is simplified from the printer's `gcode_state`. `preparing` covers heating, levelling, and calibration before the first layer. During that phase the printer keeps reporting the previous job's progress, so `job.progress` is held at 0 and the layer and time fields are `null` until printing starts. `gcodeState` keeps the raw value if you need it.
+`state` is a simplified version of the printer's `gcode_state`. `preparing` covers heating, leveling, and calibration before the first layer. During that phase the printer keeps reporting the previous job's progress, so `job.progress` is held at 0 and the layer and time fields are `null` until printing starts. `gcodeState` keeps the raw value if you need it.
 
 ### Nozzles
 
@@ -39,12 +39,7 @@ Single-nozzle printers report one entry with id 0. On the H2D and other dual-noz
 
 ```ts
 for (const nozzle of printer.status.nozzles) {
-	console.log(
-		nozzle.id,
-		nozzle.temperature.current,
-		nozzle.diameter,
-		nozzle.material,
-	);
+	console.log(nozzle.id, nozzle.temperature.current, nozzle.diameter, nozzle.material);
 }
 ```
 
@@ -54,14 +49,10 @@ for (const nozzle of printer.status.nozzles) {
 const { ams } = printer.status;
 
 for (const unit of ams.units) {
-	console.log(
-		`AMS ${unit.id} (${unit.type}), humidity level ${unit.humidityLevel}`,
-	);
+	console.log(`AMS ${unit.id} (${unit.type}), humidity level ${unit.humidityLevel}`);
 	for (const tray of unit.trays) {
 		if (tray.empty) continue;
-		console.log(
-			`  tray ${tray.id}: ${tray.material} ${tray.color}, ${tray.remaining ?? "?"}% left`,
-		);
+		console.log(`  tray ${tray.id}: ${tray.material} ${tray.color}, ${tray.remaining ?? "?"}% left`);
 	}
 }
 
@@ -69,11 +60,11 @@ ams.external; // the spool holder(s)
 ams.activeTray; // id of the tray feeding the nozzle, or null
 ```
 
-Tray ids are the numbers the printer uses in commands: `unit * 4 + slot` for regular AMS units, the unit id (128 and up) for an AMS HT, and 254 or 255 for an external spool. Colours are `#RRGGBBAA`, and `null` when the printer doesn't know the colour.
+Tray ids are the numbers the printer uses in commands: `unit * 4 + slot` for regular AMS units, the unit id (128 and up) for an AMS HT, and 254 or 255 for an external spool. Colors are `#RRGGBBAA`, and `null` when the printer doesn't know the color.
 
 ### Alerts
 
-`status.hms` holds active Health Management System alerts, the ones the printer shows as numbered warnings:
+`status.hms` lists the active HMS (Health Management System) alerts. These are the numbered warnings the printer shows on its screen:
 
 ```ts
 for (const alert of printer.status.hms) {
@@ -82,18 +73,18 @@ for (const alert of printer.status.hms) {
 }
 ```
 
-Messages come from Bambu Lab's published catalog, which ships with the package and is refreshed regularly. `status.printError` holds the separate print error code (`{ code: "0700-8012", message }`), if there is one. `describeHms(code)` and `describePrintError(code)` look up any code directly.
+The messages come from Bambu Lab's public catalog. A copy ships with the package, and a weekly job checks for updates. `status.printError` holds the separate print error code (`{ code: "0700-8012", message }`), if there is one. `describeHms(code)` and `describePrintError(code)` look up any code directly.
 
 ## Raw reports
 
-`printer.raw` is the printer's complete `print` report, merged from every update. P1 and A1 printers only send fields that changed; the merge means `raw` always has everything. Use it for fields `status` doesn't cover:
+`printer.raw` is the printer's complete `print` report, merged from every update. P1 and A1 printers only send the fields that changed, and bambu-js merges each update into `raw`, so it always has every field. Use it for fields `status` doesn't cover:
 
 ```ts
 printer.raw.xcam; // AI detection settings on the X1
 printer.raw.upgrade_state; // firmware update progress
 ```
 
-The `ReportMessage` and `PrintReport` types describe the fields we know about. Every field is optional, because they vary by model and firmware.
+The `ReportMessage` and `PrintReport` types describe the known fields. Every field is optional, because they vary by model and firmware.
 
 ## Events
 

@@ -1,5 +1,5 @@
 name: Feature request
-description: A command, model, or field you'd like supported.
+description: A command, printer model, or status field you'd like supported.
 labels: [enhancement]
 body:
   - type: textarea
@@ -12,5 +12,5 @@ body:
     id: details
     attributes:
       label: Protocol details
-      description: If you know the MQTT payload or report fields involved (for example from a packet capture), paste them here with your serial number removed.
+      description: If you know the MQTT payload or report fields involved, paste them here with your serial number removed.
       render: json
