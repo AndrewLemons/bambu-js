@@ -4,7 +4,7 @@
 [![CI](https://github.com/AndrewLemons/bambu-js/actions/workflows/ci.yml/badge.svg)](https://github.com/AndrewLemons/bambu-js/actions/workflows/ci.yml)
 [![downloads](https://img.shields.io/npm/dm/bambu-js)](https://www.npmjs.com/package/bambu-js)
 
-Control Bambu Lab 3D printers from Node.js over your local network. Read live status, start and control prints, move files on and off the printer, grab camera frames, and find printers automatically. Everything runs on your LAN; no Bambu account or cloud connection is involved.
+Control Bambu Lab 3D printers from Node.js over your local network. You can read live status, start and control prints, move files on and off the printer, grab camera frames, and find printers on the network. It talks to the printer directly, so you don't need a Bambu account or an internet connection.
 
 ```ts
 import { BambuPrinter } from "bambu-js";
@@ -31,24 +31,19 @@ printer.on("stateChange", (state) => {
 npm install bambu-js
 ```
 
-It needs Node.js 20 or newer and works with both `import` and `require`. To use the camera on X1, H2, P2S, or X2D printers you also need [ffmpeg](https://ffmpeg.org/download.html) on your PATH.
+It needs Node.js 20 or newer and works with both `import` and `require`. The camera on X1, H2, P2S, and X2D printers also needs [ffmpeg](https://ffmpeg.org/download.html) on your PATH.
 
 ## Before you connect
 
-You need three things from the printer's touchscreen:
+You need three things from the printer's touchscreen. The IP address and access code are under Settings › Network (WLAN on some models), and the serial number is under Settings › Device. [`discoverPrinters()`](#find-printers-on-the-network) can find the address and serial for you, but not the access code.
 
-- **IP address** and **access code**: Settings › Network (WLAN on some models).
-- **Serial number**: Settings › Device.
-
-Or run `discoverPrinters()` to find the address and serial for you (see [below](#find-printers-on-the-network)).
-
-Firmware released since early 2025 only accepts commands from third-party software in **LAN Only Mode with Developer Mode** switched on. Without it you can still read status, but commands like pausing or starting a print are ignored. [Getting started](docs/getting-started.md) walks through the settings.
+Firmware released since early 2025 only accepts commands from third-party software when **LAN Only Mode** and **Developer Mode** are both on. Without them you can still read status, but the printer ignores commands like pause or print. [Getting started](docs/getting-started.md) shows where the settings are.
 
 ## What you can do
 
 ### Watch status
 
-`connect()` waits for the printer's first full report, so `printer.status` is ready as soon as it resolves. After that it updates on its own.
+`connect()` waits for the printer's first full report, so `printer.status` is filled in as soon as it resolves. After that it updates with every report.
 
 ```ts
 const { status } = printer;
@@ -57,7 +52,7 @@ status.state; // "idle" | "preparing" | "printing" | "paused" | "finished" | "fa
 status.job; // { name, progress, remainingMinutes, layer, totalLayers, ... }
 status.nozzles; // [{ id, temperature: { current, target }, diameter, material }]
 status.bed; // { current, target }
-status.ams.units; // AMS units with humidity and trays (material, colour, remaining)
+status.ams.units; // AMS units with humidity and trays (material, color, remaining)
 status.hms; // active alerts, with readable messages
 
 printer.on("status", (status, previous) => {
@@ -106,9 +101,7 @@ The 3MF needs to be sliced (exported with "Export plate sliced file" or sent fro
 ```ts
 const entries = await printer.files.list("/");
 await printer.files.upload("./part.3mf", "/jobs/part.3mf");
-const timelapse = await printer.files.download(
-	"/timelapse/video_2026-01-01.mp4",
-);
+const video = await printer.files.download("/timelapse/video_2026-01-01.mp4");
 await printer.files.delete("/jobs/part.3mf");
 ```
 
@@ -148,9 +141,7 @@ try {
 	await printer.connect();
 } catch (error) {
 	if (error instanceof BambuError && error.code === "AUTHENTICATION_FAILED") {
-		console.error(
-			"Wrong access code. Check Settings › Network on the printer.",
-		);
+		console.error("Wrong access code. Check Settings › Network on the printer.");
 	}
 }
 ```
@@ -159,14 +150,14 @@ try {
 
 ### From the command line
 
-The package ships a small `bambu-js` command, handy for checking a printer before you write any code:
+The package includes a `bambu-js` command for checking a printer before you write any code:
 
 ```sh
 npx bambu-js discover
 npx bambu-js status --host 192.168.1.50 --serial 01P00A000000001 --access-code 12345678
 ```
 
-`status`, `watch`, and `snapshot` read the connection details from `--host`, `--serial`, and `--access-code`, or from `BAMBU_HOST`, `BAMBU_SERIAL`, and `BAMBU_ACCESS_CODE`. Add `--json` for machine-readable output, or run `npx bambu-js --help` for everything else.
+`status`, `watch`, and `snapshot` take the connection details from `--host`, `--serial`, and `--access-code`, or from the `BAMBU_HOST`, `BAMBU_SERIAL`, and `BAMBU_ACCESS_CODE` environment variables. `--json` prints JSON instead of text. `npx bambu-js --help` lists the rest.
 
 ## Supported printers
 
@@ -182,9 +173,9 @@ npx bambu-js status --host 192.168.1.50 --serial 01P00A000000001 --access-code 1
 | H2S                | RTSP   | Pass `model: "H2S"`                                                     |
 | H2C                | RTSP   | Pass `model: "H2C"`                                                     |
 
-The model is detected from the serial number when its prefix is known. For the rest, pass `model`. JPEG cameras work out of the box. RTSP cameras need ffmpeg and "LAN Mode Liveview" switched on at the printer.
+bambu-js reads the model from the serial number when it knows the prefix. For the models marked above, pass `model` yourself. JPEG cameras need no setup. RTSP cameras need ffmpeg, and "LAN Mode Liveview" switched on at the printer.
 
-The P1S and H2D have seen the most real-world use. The other models use the same protocol, and their known differences (file URLs, AMS mapping, nozzle layout, report shape) are handled, but if something's off on your printer, please [open an issue](https://github.com/AndrewLemons/bambu-js/issues/new/choose) with a sample report.
+The P1S and H2D have had the most testing on real printers. The other models use the same protocol, and bambu-js handles their known differences in file URLs, AMS mapping, nozzle layout, and report fields. If something is wrong on your printer, please [open an issue](https://github.com/AndrewLemons/bambu-js/issues/new/choose) and include a sample report.
 
 ## Documentation
 
@@ -199,7 +190,7 @@ The P1S and H2D have seen the most real-world use. The other models use the same
 
 ## Contributing
 
-Bug reports and pull requests are welcome, especially from owners of models with little testing so far. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, tests (they run against a fake printer, so you don't need hardware), and how releases work.
+Bug reports and pull requests are welcome, especially from people who own the less-tested models. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, tests, and releases. The tests run against a fake printer, so you don't need hardware to work on the library. Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security problems privately as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

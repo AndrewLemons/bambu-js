@@ -1,6 +1,6 @@
 ---
-
-## title: Migrating from v3
+title: Migrating from v3
+---
 
 # Migrating from v3
 
@@ -40,7 +40,7 @@ const printer = new BambuPrinter({
 
 ## Status
 
-In v3, the `report` event delivered each raw message, and on P1 and A1 printers you had to merge partial updates yourself. In v4:
+In v3, the `report` event delivered each raw message, and on P1 and A1 printers you had to merge partial updates yourself. Here's the v4 equivalent of each:
 
 | v3                                                           | v4                                                                       |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------ |
@@ -70,7 +70,7 @@ The per-model command modules are gone. Call methods on the printer:
 | `printProjectCommand(path, "Metadata/plate_1.gcode", name, md5, options)` | `printer.print({ file: path, plate: 1, name, md5, ...options })`                |
 | `sendCommand(payload)`                                                    | `printer.publish(payload)`, or `printer.request(payload)` to wait for the reply |
 
-`printProjectCommand`'s options map like this: `flowCalibration`, `layerInspect`, `vibrationCalibration`, `bedLeveling`, and `bedType` keep their names, and `timelaspe` is now spelled `timelapse`. The print command now uses the right file URL for each model, so the same code works on SD-card and USB-drive printers.
+The options from `printProjectCommand` keep their names (`flowCalibration`, `layerInspect`, `vibrationCalibration`, `bedLeveling`, and `bedType`), except that `timelaspe` is now spelled `timelapse`. `print()` also picks the right file URL for each model, so the same code works on SD-card and USB-drive printers.
 
 ## Files
 
