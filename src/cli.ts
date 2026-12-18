@@ -60,9 +60,20 @@ function connectionOptions(
 		serial,
 		accessCode,
 		model: model?.toUpperCase() as PrinterModel | undefined,
-		port: typeof values.port === "string" ? Number(values.port) : undefined,
+		port:
+			typeof values.port === "string"
+				? positiveInteger("--port", values.port)
+				: undefined,
 		reconnect: false,
 	};
+}
+
+function positiveInteger(flag: string, value: string): number {
+	const number = Number(value);
+	if (!Number.isInteger(number) || number <= 0) {
+		fail(`${flag} must be a positive whole number, not "${value}".`);
+	}
+	return number;
 }
 
 function temperature(t: { current: number | null; target: number | null }) {
@@ -138,7 +149,10 @@ async function main(): Promise<void> {
 
 	switch (command) {
 		case "discover": {
-			const timeout = Number(values.timeout ?? 10_000);
+			const timeout =
+				typeof values.timeout === "string"
+					? positiveInteger("--timeout", values.timeout)
+					: 10_000;
 			if (!values.json) {
 				process.stderr.write(`Listening for ${timeout / 1000} seconds...\n`);
 			}
@@ -196,10 +210,14 @@ async function main(): Promise<void> {
 				);
 			}
 			await printer.connect();
-			await new Promise<void>((resolve) =>
-				process.once("SIGINT", () => resolve()),
-			);
+			// Runs until Ctrl-C, or until the printer ends the session for good
+			// (for example, the access code changed).
+			const stoppedByUser = await new Promise<boolean>((resolve) => {
+				process.once("SIGINT", () => resolve(true));
+				printer.once("close", () => resolve(false));
+			});
 			await printer.disconnect();
+			if (!stoppedByUser) fail("The printer closed the connection.");
 			return;
 		}
 

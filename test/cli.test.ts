@@ -56,6 +56,11 @@ describe("CLI", () => {
 		const unknown = await bambu(["frobnicate"]);
 		expect(unknown.code).toBe(1);
 		expect(unknown.stderr).toMatch(/Unknown command "frobnicate"/);
+		const badTimeout = await bambu(["discover", "--timeout", "soon"]);
+		expect(badTimeout.code).toBe(1);
+		expect(badTimeout.stderr).toMatch(
+			/--timeout must be a positive whole number/,
+		);
 	});
 
 	it("prints status", async () => {

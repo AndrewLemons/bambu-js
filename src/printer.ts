@@ -159,6 +159,8 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 	#client: mqtt.MqttClient | undefined;
 	/** `true` once `connect()` has succeeded for the current client. */
 	#established = false;
+	/** Bumped by disconnect(), so work that awaited across it can tell. */
+	#generation = 0;
 	#connecting: Promise<void> | undefined;
 	#cancelConnect:
 		| ((reason: BambuError | typeof SUPERSEDED) => void)
@@ -252,12 +254,13 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 	connect(): Promise<void> {
 		if (this.#connecting) return this.#connecting;
 		if (this.#established && this.connected) return Promise.resolve();
+		const generation = this.#generation;
 		const attempt = (async () => {
 			try {
 				// setAccessCode() restarts an attempt in progress with the new code.
 				for (;;) {
 					try {
-						return await this.#open();
+						return await this.#open(generation);
 					} catch (error) {
 						if (error !== SUPERSEDED) throw error;
 					}
@@ -275,6 +278,7 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 	 * file operations finish. Pending `connect()` and `request()` calls reject.
 	 */
 	async disconnect(): Promise<void> {
+		this.#generation++;
 		const wasOpen = this.#established;
 		await Promise.all([
 			this.#teardown(
@@ -310,12 +314,13 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 			this.#cancelConnect?.(SUPERSEDED);
 			await this.#connecting;
 		} else if (this.#client) {
+			const generation = this.#generation;
 			await this.#teardown(
 				new ConnectionError("The access code changed.", {
 					code: "NOT_CONNECTED",
 				}),
 			);
-			await this.connect();
+			if (generation === this.#generation) await this.connect();
 		}
 	}
 
@@ -423,7 +428,11 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 		predicate: (status: PrinterStatus) => boolean,
 		options: WaitOptions = {},
 	): Promise<PrinterStatus> {
-		if (predicate(this.status)) return Promise.resolve(this.status);
+		try {
+			if (predicate(this.status)) return Promise.resolve(this.status);
+		} catch (error) {
+			return Promise.reject(error);
+		}
 		const { signal } = options;
 		if (signal?.aborted) return Promise.reject(signal.reason);
 		return new Promise((resolve, reject) => {
@@ -434,7 +443,15 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 				signal?.removeEventListener("abort", onAbort);
 			};
 			const onStatus = (status: PrinterStatus) => {
-				if (!predicate(status)) return;
+				let matched: boolean;
+				try {
+					matched = predicate(status);
+				} catch (error) {
+					cleanup();
+					reject(error);
+					return;
+				}
+				if (!matched) return;
 				cleanup();
 				resolve(status);
 			};
@@ -617,12 +634,17 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 		await this.request(commands.setTrayFilament(tray, filament));
 	}
 
-	async #open(): Promise<void> {
+	async #open(generation: number): Promise<void> {
 		await this.#teardown(
 			new ConnectionError("The connection was replaced.", {
 				code: "NOT_CONNECTED",
 			}),
 		);
+		if (generation !== this.#generation) {
+			throw new ConnectionError("disconnect() was called.", {
+				code: "NOT_CONNECTED",
+			});
+		}
 
 		const timeout = this.#options.connectTimeout ?? 10_000;
 		const reconnect = this.#options.reconnect ?? true;
