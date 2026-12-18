@@ -466,5 +466,37 @@ describe("BambuPrinter", () => {
 			}
 			expect(rethrown).toEqual([new Error("listener bug")]);
 		});
+
+		it("stays disconnected when disconnect() follows connect() straight away", async () => {
+			const { printer } = await setup();
+			const attempt = printer.connect();
+			const rejected = expect(attempt).rejects.toMatchObject({
+				code: "NOT_CONNECTED",
+			});
+			await printer.disconnect();
+			await rejected;
+			await new Promise((resolve) => setTimeout(resolve, 300));
+			expect(printer.connected).toBe(false);
+		});
+
+		it("rejects waitFor() when the predicate throws, without breaking events", async () => {
+			const { fake, printer } = await setup();
+			await printer.connect();
+			const bug = new Error("predicate bug");
+			let calls = 0;
+			const waiting = printer.waitFor(() => {
+				if (calls++ > 0) throw bug;
+				return false;
+			});
+			const status = nextEvent(printer, "status");
+			fake.report({ mc_percent: 5 });
+			await expect(waiting).rejects.toBe(bug);
+			await expect(status).resolves.toBeDefined();
+			await expect(
+				printer.waitFor(() => {
+					throw bug;
+				}),
+			).rejects.toBe(bug);
+		});
 	});
 });
