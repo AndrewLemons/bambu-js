@@ -7,7 +7,7 @@
 			"!**/dist",
 			"!**/docs-site",
 			"!**/coverage",
-			"!**/CHANGELOG.md",
+			"!**/*.md",
 			"!src/hms/messages.generated.ts"
 		]
 	},
