@@ -1,0 +1,16 @@
+name: Feature request
+description: A command, model, or field you'd like supported.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Protocol details
+      description: If you know the MQTT payload or report fields involved (for example from a packet capture), paste them here with your serial number removed.
+      render: json

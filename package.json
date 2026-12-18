@@ -1,43 +1,102 @@
 {
 	"name": "bambu-js",
 	"version": "3.0.1",
-	"description": "Tools to interact with Bambu Lab printers",
-	"main": "dist/index.js",
-	"types": "dist/index.d.ts",
-	"exports": {
-		".": {
-			"import": "./dist/index.js",
-			"require": "./dist/index.js"
-		}
-	},
-	"type": "module",
+	"description": "Talk to Bambu Lab 3D printers over your local network: live status, print control, file transfer, camera, and discovery.",
 	"keywords": [
 		"bambu",
-		"printer",
+		"bambu-lab",
+		"bambulab",
+		"3d-printer",
+		"3d-printing",
 		"mqtt",
-		"ftp",
-		"camera"
+		"ftps",
+		"camera",
+		"p1s",
+		"x1c",
+		"a1",
+		"h2d"
 	],
+	"homepage": "https://github.com/AndrewLemons/bambu-js#readme",
+	"bugs": "https://github.com/AndrewLemons/bambu-js/issues",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/AndrewLemons/bambu-js.git"
+	},
+	"license": "MIT",
 	"author": {
 		"name": "Andrew Lemons",
 		"url": "https://github.com/AndrewLemons"
 	},
-	"license": "MIT",
+	"type": "module",
+	"sideEffects": false,
+	"exports": {
+		".": {
+			"import": {
+				"types": "./dist/index.d.mts",
+				"default": "./dist/index.mjs"
+			},
+			"require": {
+				"types": "./dist/index.d.cts",
+				"default": "./dist/index.cjs"
+			}
+		},
+		"./package.json": "./package.json"
+	},
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.mjs",
+	"types": "./dist/index.d.cts",
+	"bin": {
+		"bambu-js": "./dist/cli.mjs"
+	},
+	"files": [
+		"dist"
+	],
+	"engines": {
+		"node": ">=20"
+	},
 	"scripts": {
-		"build": "tsc -p . && tsc-alias",
-		"format": "prettier --write ."
+		"build": "tsdown",
+		"dev": "tsdown --watch",
+		"typecheck": "tsc --noEmit",
+		"lint": "biome check .",
+		"lint:fix": "biome check --write .",
+		"format": "biome format --write .",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"test:coverage": "vitest run --coverage",
+		"check:exports": "attw --pack . --profile node16 && publint",
+		"docs": "typedoc",
+		"hms:update": "tsx scripts/update-hms.ts",
+		"prepare": "tsdown",
+		"verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:exports"
 	},
 	"dependencies": {
 		"basic-ftp": "^5.0.5",
-		"mqtt": "^5.13.3",
-		"tsc-alias": "^1.8.16"
+		"mqtt": "^5.13.3"
 	},
 	"devDependencies": {
-		"@types/node": "^24.1.0",
-		"dotenv": "^17.2.1",
-		"prettier": "^3.6.2",
-		"tsx": "^4.20.3",
-		"typescript": "^5.8.3"
+		"@arethetypeswrong/cli": "^0.18.6",
+		"@biomejs/biome": "^2.6.11",
+		"@commitlint/cli": "^21.3.0",
+		"@commitlint/config-conventional": "^21.3.0",
+		"@types/node": "^20.19.43",
+		"@vitest/coverage-v8": "^5.1.2",
+		"aedes": "^2.1.0",
+		"ftp-srv": "^4.6.3",
+		"lefthook": "^2.3.3",
+		"publint": "^0.3.25",
+		"selfsigned": "^5.5.0",
+		"tsdown": "^0.23.10",
+		"tsx": "^4.23.16",
+		"typedoc": "^0.28.20",
+		"typescript": "^5",
+		"vitest": "^5.1.2"
 	},
-	"packageManager": "pnpm@9.7.0"
+	"packageManager": "pnpm@10.34.10",
+	"pnpm": {
+		"onlyBuiltDependencies": [
+			"esbuild",
+			"lefthook"
+		]
+	}
 }

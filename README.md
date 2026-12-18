@@ -1,346 +1,206 @@
-# Bambu JS
+# bambu-js
 
-<a href="https://www.npmjs.com/package/bambu-js"><img src="https://img.shields.io/npm/v/bambu-js"></a>
-<a href="https://www.npmjs.com/package/bambu-js"><img src="https://img.shields.io/npm/dt/bambu-js"></a>
-<a href="https://github.com/AndrewLemons/bambu-js"><img src="https://img.shields.io/github/stars/AndrewLemons/bambu-js?style=flat"></a>
+[![npm](https://img.shields.io/npm/v/bambu-js)](https://www.npmjs.com/package/bambu-js)
+[![CI](https://github.com/AndrewLemons/bambu-js/actions/workflows/ci.yml/badge.svg)](https://github.com/AndrewLemons/bambu-js/actions/workflows/ci.yml)
+[![downloads](https://img.shields.io/npm/dm/bambu-js)](https://www.npmjs.com/package/bambu-js)
 
-A modern TypeScript/JavaScript library for interacting with Bambu Lab 3D printers. Control your printer, monitor print status, manage files, and capture camera frames.
+Control Bambu Lab 3D printers from Node.js over your local network. Read live status, start and control prints, move files on and off the printer, grab camera frames, and find printers automatically. Everything runs on your LAN; no Bambu account or cloud connection is involved.
 
-## Features
+```ts
+import { BambuPrinter } from "bambu-js";
 
-- 🖨️ **Printer Control**: Monitor printer status, control print jobs (pause/resume/stop), and send commands.
-- 📁 **File Management**: Upload, download, and manage files on the printer's file system via FTP.
-- 📸 **Camera Access**: Capture frames from the printer's camera.
-- 📡 **Multiple Models**: Currently supports P1S and H2D models, with more to come.
-- 🛡️ **Type Safety**: Full TypeScript support with comprehensive type definitions.
-
-## Installation
-
-```bash
-pnpm install bambu-js
-```
-
-## Quick Start
-
-```typescript
-import { PrinterController, FileController, CameraController } from "bambu-js";
-
-// Create a printer controller
-const printer = PrinterController.create({
-	model: "P1S",
-	host: "192.168.1.100",
-	accessCode: "your-access-code",
-	serial: "printer-serial-number",
+const printer = new BambuPrinter({
+	host: "192.168.1.50",
+	serial: "01P00A000000000",
+	accessCode: "12345678",
 });
 
-// Connect and monitor the printer
 await printer.connect();
+console.log(printer.status.state); // "idle"
 
-printer.on("report", (state) => {
-	console.log("Printer state:", state.print);
-});
+await printer.uploadAndPrint("./benchy.3mf");
 
-printer.on("connect", () => {
-	console.log("Connected to printer!");
-});
-```
-
-## Core Controllers
-
-### PrinterController
-
-The main controller for monitoring and controlling your Bambu Lab printer.
-
-#### Basic Usage
-
-```typescript
-import { PrinterController, P1SCommands } from "bambu-js";
-
-const printer = PrinterController.create({
-	model: "P1S",
-	host: "192.168.1.100",
-	accessCode: "your-access-code",
-	serial: "printer-serial-number",
-	options: {
-		connectionTimeout: 10000,
-		autoReconnect: true,
-		reconnectDelay: 5000,
-	},
-});
-
-// Connect to the printer
-await printer.connect();
-
-// Listen for state updates
-printer.on("report", (state) => {
-	console.log("Print state:", state.print);
-});
-
-// Send commands to the printer
-const stopCommand = P1SCommands.stopCommand();
-await printer.sendCommand(stopCommand);
-
-const pauseCommand = P1SCommands.pauseCommand();
-await printer.sendCommand(pauseCommand);
-
-const resumeCommand = P1SCommands.resumeCommand();
-await printer.sendCommand(resumeCommand);
-
-// Control the chamber light
-const ledCommand = P1SCommands.setLedCommand("chamber_light", "on");
-await printer.sendCommand(ledCommand);
-
-// Set print speed (1-4)
-const speedCommand = P1SCommands.printSpeedCommand("2");
-await printer.sendCommand(speedCommand);
-```
-
-#### Events
-
-```typescript
-// Connection events
-printer.on("connect", () => {
-	console.log("Printer connected");
-});
-
-printer.on("disconnect", () => {
-	console.log("Printer disconnected");
-});
-
-printer.on("end", () => {
-	console.log("Connection ended");
-});
-
-// State updates
-printer.on("report", (state) => {
-	// Handle printer state updates
-	console.log("Current state:", state);
-});
-
-// Error handling
-printer.on("error", (error) => {
-	console.error("Printer error:", error);
+printer.on("stateChange", (state) => {
+	if (state === "finished") console.log("Benchy is done");
 });
 ```
 
-### FileController
+## Install
 
-Manage files on your printer's SD card via FTP.
-
-#### Basic Usage
-
-```typescript
-import { FileController } from "bambu-js";
-
-const fileController = FileController.create({
-	host: "192.168.1.100",
-	accessCode: "your-access-code",
-	options: {
-		timeout: 15000,
-	},
-});
-
-// Connect and perform file operations
-await fileController.connect();
-
-// List files in a directory
-const files = await fileController.listDir("/sdcard/path/to/directory");
-console.log("Files:", files);
-
-// Upload a file
-await fileController.uploadFile("./local-file.3mf", "/sdcard/file.3mf");
-
-// Download a file
-await fileController.downloadFile("/sdcard/file.3mf", "./local-file.3mf");
-
-// Delete a file
-await fileController.deleteFile("/sdcard/file.3mf");
-
-// Disconnect
-await fileController.disconnect();
+```sh
+npm install bambu-js
 ```
 
-#### File Operations with Progress Tracking
+It needs Node.js 20 or newer and works with both `import` and `require`. To use the camera on X1, H2, P2S, or X2D printers you also need [ffmpeg](https://ffmpeg.org/download.html) on your PATH.
 
-```typescript
-// Upload with progress tracking
-fileController.on("progress", (info) => {
-	const progress = (info.bytesTransferred / info.bytesOverall) * 100;
-	console.log(`Upload progress: ${progress.toFixed(2)}%`);
+## Before you connect
+
+You need three things from the printer's touchscreen:
+
+- **IP address** and **access code**: Settings › Network (WLAN on some models).
+- **Serial number**: Settings › Device.
+
+Or run `discoverPrinters()` to find the address and serial for you (see [below](#find-printers-on-the-network)).
+
+Firmware released since early 2025 only accepts commands from third-party software in **LAN Only Mode with Developer Mode** switched on. Without it you can still read status, but commands like pausing or starting a print are ignored. [Getting started](docs/getting-started.md) walks through the settings.
+
+## What you can do
+
+### Watch status
+
+`connect()` waits for the printer's first full report, so `printer.status` is ready as soon as it resolves. After that it updates on its own.
+
+```ts
+const { status } = printer;
+
+status.state; // "idle" | "preparing" | "printing" | "paused" | "finished" | "failed" | ...
+status.job; // { name, progress, remainingMinutes, layer, totalLayers, ... }
+status.nozzles; // [{ id, temperature: { current, target }, diameter, material }]
+status.bed; // { current, target }
+status.ams.units; // AMS units with humidity and trays (material, colour, remaining)
+status.hms; // active alerts, with readable messages
+
+printer.on("status", (status, previous) => {
+	/* every update */
 });
+```
 
-await fileController.uploadFile(
-	"./large-file.3mf",
-	"/printer/path/large-file.3mf",
+The status object looks the same on every model, so code written for a P1S works on an H2D. When you need a field it doesn't cover, `printer.raw` has the printer's complete report, merged from every update. More in [Status and events](docs/status.md).
+
+### Control prints
+
+```ts
+await printer.pause();
+await printer.resume();
+await printer.stop();
+
+await printer.setSpeed("sport");
+await printer.setLight("chamber_light", true);
+await printer.setBedTemperature(60);
+await printer.setFan("partCooling", 50);
+await printer.sendGcode(["G28", "M400"]);
+
+// Wait for something to happen
+await printer.waitFor((s) => s.state === "paused", { timeout: 30_000 });
+```
+
+### Print a file
+
+```ts
+// Upload and start in one go
+await printer.uploadAndPrint("./part.3mf", { plate: 2 });
+
+// Or print something that's already on the printer, choosing AMS trays
+await printer.print({
+	file: "/part.3mf",
+	amsMapping: [0, 2], // filament 1 from tray 0, filament 2 from tray 2
+	bedType: "textured_plate",
+	timelapse: true,
+});
+```
+
+The 3MF needs to be sliced (exported with "Export plate sliced file" or sent from Bambu Studio or OrcaSlicer). See [Printing](docs/printing.md) for AMS mapping and the other options.
+
+### Manage files
+
+```ts
+const entries = await printer.files.list("/");
+await printer.files.upload("./part.3mf", "/jobs/part.3mf");
+const timelapse = await printer.files.download(
+	"/timelapse/video_2026-01-01.mp4",
 );
+await printer.files.delete("/jobs/part.3mf");
 ```
 
-### CameraController
+### Use the camera
 
-Capture frames from your printer's camera.
+```ts
+const frame = await printer.camera.snapshot();
+await writeFile("snapshot.jpg", frame.data);
 
-#### Basic Usage
+for await (const frame of printer.camera.frames({ fps: 5 })) {
+	sendToBrowser(frame.data);
+	if (stopped) break; // closes the stream
+}
+```
 
-```typescript
-import fs from "fs/promises";
-import { CameraController } from "bambu-js";
+See [Files and camera](docs/files-and-camera.md).
 
-const camera = CameraController.create({
-	model: "P1S",
-	host: "192.168.1.100",
-	accessCode: "your-access-code",
-	options: {
-		connectionTimeout: 10000,
-		frameTimeout: 5000,
-	},
-});
+### Find printers on the network
 
-// Capture a single frame
+```ts
+import { discoverPrinters } from "bambu-js";
+
+const found = await discoverPrinters({ timeout: 5000 });
+// [{ host: "192.168.1.50", serial: "01P00A...", model: "P1S", name: "Workshop", ... }]
+```
+
+You still need the access code from the printer's screen to connect.
+
+### Handle errors
+
+Every error is a `BambuError` with a `code` you can switch on:
+
+```ts
+import { BambuError } from "bambu-js";
+
 try {
-	const frame = await camera.captureFrame();
-	console.log("Frame captured:", {
-		frameNumber: frame.frameNumber,
-		size: frame.data.length,
-		timestamp: frame.timestamp,
-	});
-
-	// Save the frame to a file
-	await fs.writeFile("./frame.jpg", frame.data);
+	await printer.connect();
 } catch (error) {
-	console.error("Failed to capture frame:", error);
-}
-```
-
-#### Continuous Frame Capture
-
-Continuous frame capture is generally a bad idea, specifically for P1 series printers, but can be implemented.
-
-```typescript
-// Capture frames continuously
-const captureFrames = async () => {
-	for (let i = 0; i < 10; i++) {
-		try {
-			const frame = await camera.captureFrame();
-			require("fs").writeFileSync(`./frame-${i}.jpg`, frame.data);
-			console.log(`Frame ${i + 1} captured`);
-
-			// Wait 1 second between captures
-			await new Promise((resolve) => setTimeout(resolve, 1000));
-		} catch (error) {
-			console.error(`Failed to capture frame ${i + 1}:`, error);
-		}
+	if (error instanceof BambuError && error.code === "AUTHENTICATION_FAILED") {
+		console.error(
+			"Wrong access code. Check Settings › Network on the printer.",
+		);
 	}
-};
-
-captureFrames();
-```
-
-## Supported Models
-
-The library supports multiple Bambu Lab printer models:
-
-- **P1S**
-- **H2D**
-
-Each model has its own state schema and command set:
-
-```typescript
-import { P1SCommands, H2DCommands } from 'bambu-js';
-
-// P1S specific commands
-const p1sController = PrinterController.create({ model: 'P1S', ... });
-const p1sStopCommand = P1SCommands.stopCommand();
-
-// H2D specific commands
-const h2dController = PrinterController.create({ model: 'H2D', ... });
-const h2dStopCommand = H2DCommands.stopCommand();
-```
-
-## Working with HMS Errors
-
-The library includes HMS error codes and messages:
-
-```typescript
-import { hmsErrors, getHmsErrorMessage } from "bambu-js";
-
-console.log(getHmsErrorMessage("0300-1100-0002-0002"));
-```
-
-## Best Practices
-
-### Connection Management
-
-```typescript
-// Always handle connection errors
-printer.on("error", (error) => {
-	console.error("Printer error:", error);
-	// Implement reconnection logic if needed
-});
-
-// Clean shutdown
-process.on("SIGINT", async () => {
-	console.log("Shutting down...");
-	await printer.disconnect();
-	process.exit(0);
-});
-```
-
-```typescript
-// Use try/finally for resource cleanup
-const fileController = FileController.create({ ... });
-
-try {
-  await fileController.connect();
-  await fileController.uploadFile('./file.3mf', '/printer/file.3mf');
-} finally {
-  await fileController.disconnect();
 }
 ```
 
-## API Reference
+[Troubleshooting](docs/troubleshooting.md) lists the codes and what usually causes each one.
 
-### PrinterController
+### From the command line
 
-- `PrinterController.create(config)` - Create a new printer controller
-- `connect()` - Connect to the printer
-- `disconnect()` - Disconnect from the printer
-- `sendCommand(command)` - Send a command to the printer
-- `isConnected` - Check connection status
-- `getModel()` - Get printer model
-- `getHost()` - Get printer host
-- `getSerial()` - Get printer serial
+The package ships a small `bambu-js` command, handy for checking a printer before you write any code:
 
-### FileController
+```sh
+npx bambu-js discover
+npx bambu-js status --host 192.168.1.50 --serial 01P00A000000001 --access-code 12345678
+```
 
-- `FileController.create(config)` - Create a new file controller
-- `connect()` - Connect to the printer's FTP server
-- `disconnect()` - Disconnect from FTP server
-- `listFiles(path)` - List files in directory
-- `uploadFile(local, remote)` - Upload a file
-- `downloadFile(remote, local)` - Download a file
-- `deleteFile(path)` - Delete a file
+`status`, `watch`, and `snapshot` read the connection details from `--host`, `--serial`, and `--access-code`, or from `BAMBU_HOST`, `BAMBU_SERIAL`, and `BAMBU_ACCESS_CODE`. Add `--json` for machine-readable output, or run `npx bambu-js --help` for everything else.
 
-### CameraController
+## Supported printers
 
-- `CameraController.create(config)` - Create a new camera controller
-- `captureFrame()` - Capture a single frame
+| Model              | Camera | Notes                                                                   |
+| ------------------ | ------ | ----------------------------------------------------------------------- |
+| A1, A1 mini        | JPEG   |                                                                         |
+| A2L                | JPEG   | Pass `model: "A2L"`                                                     |
+| P1P, P1S           | JPEG   |                                                                         |
+| P2S                | RTSP   | Pass `model: "P2S"`. TLS is capped at 1.2 to work around a firmware bug |
+| X1, X1 Carbon, X1E | RTSP   | Pass `model: "X1"` for the non-Carbon X1                                |
+| X2D                | RTSP   | Pass `model: "X2D"`                                                     |
+| H2D, H2D Pro       | RTSP   | Pass `model: "H2D_PRO"` for the Pro                                     |
+| H2S                | RTSP   | Pass `model: "H2S"`                                                     |
+| H2C                | RTSP   | Pass `model: "H2C"`                                                     |
 
-### HMS Errors
+The model is detected from the serial number when its prefix is known. For the rest, pass `model`. JPEG cameras work out of the box. RTSP cameras need ffmpeg and "LAN Mode Liveview" switched on at the printer.
 
-- `hmsErrors` - Mapping of HMS error codes to error messages
-- `getHmsErrorMessage(code)` - Get the error message of a given error code
+The P1S and H2D have seen the most real-world use. The other models use the same protocol, and their known differences (file URLs, AMS mapping, nozzle layout, report shape) are handled, but if something's off on your printer, please [open an issue](https://github.com/AndrewLemons/bambu-js/issues/new/choose) with a sample report.
+
+## Documentation
+
+- [Getting started](docs/getting-started.md): printer settings, first connection, and connection options
+- [Status and events](docs/status.md): the status object, raw reports, events, and `waitFor`
+- [Printing](docs/printing.md): starting prints, AMS mapping, and print control
+- [Files and camera](docs/files-and-camera.md)
+- [Troubleshooting](docs/troubleshooting.md): error codes and common fixes
+- [Migrating from v3](docs/migrating-from-v3.md)
+- [API reference](https://andrewlemons.github.io/bambu-js/)
+- [Examples](https://github.com/AndrewLemons/bambu-js/tree/main/examples)
 
 ## Contributing
 
-Contributions are welcome! Please submit pull requests to the GitHub repository.
+Bug reports and pull requests are welcome, especially from owners of models with little testing so far. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, tests (they run against a fake printer, so you don't need hardware), and how releases work.
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Support
-
-For issues and questions:
-
-- GitHub Issues: [Create an issue](https://github.com/AndrewLemons/bambu-js/issues)
-- Documentation: [API Documentation](https://github.com/AndrewLemons/bambu-js#api-reference)
+[MIT](LICENSE.md). bambu-js isn't affiliated with or endorsed by Bambu Lab.

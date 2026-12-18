@@ -1,0 +1,31 @@
+name: Update HMS catalog
+
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm hms:update
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: chore/hms-catalog
+          commit-message: "fix(hms): update the HMS message catalog"
+          title: "fix(hms): update the HMS message catalog"
+          body: Automated refresh of `src/hms/messages.generated.ts` from Bambu Lab's public HMS catalog.
+          labels: dependencies
+          delete-branch: true

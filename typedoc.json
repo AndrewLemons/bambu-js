@@ -1,0 +1,16 @@
+{
+	"$schema": "https://typedoc.org/schema.json",
+	"entryPoints": ["src/index.ts"],
+	"out": "docs-site",
+	"name": "bambu-js",
+	"readme": "README.md",
+	"projectDocuments": ["docs/*.md"],
+	"excludePrivate": true,
+	"excludeInternal": true,
+	"includeVersion": true,
+	"sort": ["kind", "instance-first", "alphabetical-ignoring-documents"],
+	"navigationLinks": {
+		"GitHub": "https://github.com/AndrewLemons/bambu-js",
+		"npm": "https://www.npmjs.com/package/bambu-js"
+	}
+}
