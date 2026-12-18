@@ -81,7 +81,7 @@ Don't edit the version in `package.json` or `CHANGELOG.md` by hand.
 These settings live on GitHub and npm rather than in the repo:
 
 - **npm.** On npmjs.com, add a trusted publisher for GitHub Actions to the package: repository `AndrewLemons/bambu-js`, workflow `release.yml`, environment `npm`. No npm token is stored in GitHub.
-- **Environments.** The `npm` environment allows deployments from `main`. The `github-pages` environment allows `main` and tags matching `v*`, because the docs deploy runs on the release tag.
+- **Environments.** The `npm` environment allows deployments from `main` and needs a maintainer's approval. The `github-pages` environment allows tags matching `v*`, because the release workflow starts the docs deploy on the release tag.
 - **Actions.** Settings › Actions › General has "Allow GitHub Actions to create and approve pull requests" ticked, so release-please and the weekly HMS update can open PRs.
 - **Pages.** The source is "GitHub Actions".
 - **Merging.** Squash merging only, with the PR title as the default commit message.

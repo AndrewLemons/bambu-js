@@ -8,12 +8,14 @@ permissions:
   contents: write
   pull-requests: write
   id-token: write # npm trusted publishing and provenance
+  actions: write # start the docs deploy
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - id: release
         uses: googleapis/release-please-action@v4
@@ -38,3 +40,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
       - run: npm publish --provenance --access public
+      # Releases made with GITHUB_TOKEN don't trigger other workflows, so start
+      # the docs deploy here. It runs on the tag, which github-pages allows.
+      - name: Deploy docs
+        run: gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
