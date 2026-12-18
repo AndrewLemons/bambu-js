@@ -29,7 +29,8 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm docs
+      # `pnpm docs` would run npm's built-in docs command, not the script.
+      - run: pnpm run docs
       - uses: actions/upload-pages-artifact@v4
         with:
           path: docs-site

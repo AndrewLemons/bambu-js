@@ -46,7 +46,7 @@
 	"module": "./dist/index.mjs",
 	"types": "./dist/index.d.cts",
 	"bin": {
-		"bambu-js": "./dist/cli.mjs"
+		"bambu-js": "dist/cli.mjs"
 	},
 	"files": [
 		"dist"
