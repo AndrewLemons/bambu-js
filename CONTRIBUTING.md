@@ -24,7 +24,7 @@ pnpm install
 | `pnpm typecheck`  | Type-checks `src`, `test`, `scripts`, and `examples` |
 | `pnpm build`      | Builds ESM and CommonJS output into `dist/`          |
 | `pnpm verify`     | Everything CI runs, in one go                        |
-| `pnpm docs`       | Builds the API reference into `docs-site/`           |
+| `pnpm run docs`   | Builds the API reference into `docs-site/`           |
 | `pnpm hms:update` | Refreshes the HMS message catalog from Bambu Lab     |
 
 The tests don't need a printer. `test/support/fake-printer.ts` starts an MQTT broker, an FTPS server, and a camera stream on localhost that answer the way a printer does. If you find something the fake gets wrong, fix the fake too.
