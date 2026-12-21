@@ -2,7 +2,7 @@
 // Do not edit by hand. Run `pnpm hms:update` to refresh.
 
 /** Version of the catalog this file was generated from. */
-export const HMS_CATALOG_VERSION = 202612162123;
+export const HMS_CATALOG_VERSION = 202612210922;
 
 /** HMS alert messages keyed by 16-digit hex code. */
 export const HMS_MESSAGES: Readonly<Record<string, string>> = {
@@ -148,9 +148,20 @@ export const HMS_MESSAGES: Readonly<Record<string, string>> = {
 	"0500030000010021": "Hardware incompatible; please check the Micro Lidar.",
 	"0500030000010023": "The Chamber Temperature Controller module is malfunctioning. Please restart the device.",
 	"0500030000010025": "The current firmware version is abnormal and job cannot start. Please ensure the device is connected to the network and go to the \"Firmware\" page to update.",
+	"0500030000020001": "Firmware download failed. Restart the device and try again. If the issue persists, contact Customer Support.",
+	"0500030000020002": "Not enough internal storage on the device to download the new firmware. Free up space (such as deleting local models or video recordings) and try again.",
+	"0500030000020003": "Firmware download failed. Check the network connection and try again. If it fails repeatedly, contact Customer Support.",
+	"0500030000020004": "Firmware download failed. Check the network connection and try again. If it fails repeatedly, contact Customer Support.",
+	"0500030000020005": "Firmware download interrupted. Check the network connection and try again.",
+	"0500030000020006": "Firmware download failed. Try again later. If the issue persists, contact Customer Support.",
+	"0500030000020007": "Firmware download failed. Restart the device and try again. If the issue persists, contact Customer Support.",
+	"0500030000020008": "Firmware download failed. Check the device network status and try again once the connection is working.",
+	"0500030000020009": "Firmware download timed out. Check the Wi-Fi signal (try moving closer to the router) and try again.",
+	"050003000002000A": "Firmware download failed. Download it again or restart the device and try again. If the issue persists, contact Customer Support.",
 	"050003000002000C": "Wireless hardware error: please turn off/on WiFi or restart the device.",
 	"050003000002000D": "The SD Card controller is malfunctioning.",
 	"050003000002000E": "Some modules are incompatible with the device's firmware version, which may affect use. Please go to the \"Firmware\" page to update after connected to the internet, or you may update offline according to wiki.",
+	"050003000002000F": "Firmware download failed. Check the device network status and try again once the connection is working.",
 	"0500030000020020": "Micro SD Card capacity is insufficient to cache print files.",
 	"0500030000020055": "User information has expired; please log in again.",
 	"0500030000030022": "MicroSD Card performance degradation has been detected. It may affect print jobs, logs, and video records. Please format or change the MicroSD card.",
@@ -2112,7 +2123,7 @@ export const PRINT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
 	"05004013": "AMS is in operation and cannot be upgraded at the moment. Please try again when it is idle.",
 	"05004014": "Slicing for the job failed. Please check your settings and restart the job.",
 	"05004015": "There is not enough free storage space for the print job. Please format or clear files from the MicroSD card to free up space.",
-	"05004016": "The MicroSD Card is write-protected. Please replace the MicroSD Card.",
+	"05004016": "The SD card is write-protected. Please replace the SD Card.",
 	"05004017": "Binding failed. Please retry or restart the device and retry.",
 	"05004018": "Binding configuration information parsing failed; please try again.",
 	"05004019": "The device has already been bound. Please unbind it and try again.",
