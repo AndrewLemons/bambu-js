@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands } from "../src";
 import { BambuPrinter, type BambuPrinterOptions } from "../src/printer";
+import type { PrintReport } from "../src/state/report";
 import {
+	DEFAULT_STATE,
 	type FakePrinter,
 	type FakePrinterOptions,
 	startFakePrinter,
@@ -38,7 +41,14 @@ async function setup(
 
 function nextEvent<T extends unknown[]>(
 	target: BambuPrinter,
-	event: "status" | "stateChange" | "connect" | "disconnect" | "close",
+	event:
+		| "status"
+		| "stateChange"
+		| "alert"
+		| "printError"
+		| "connect"
+		| "disconnect"
+		| "close",
 ): Promise<T> {
 	return new Promise((resolve) =>
 		target.once(event, (...args: unknown[]) => resolve(args as T)),
@@ -288,6 +298,219 @@ describe("BambuPrinter", () => {
 			use_ams: false,
 		});
 		expect(await printer.files.exists("/jobs/cube.3mf")).toBe(true);
+	});
+
+	describe("with reports from real printers", () => {
+		/** Connects to a printer in the state of a fixture. */
+		async function connectTo(
+			fixture: string,
+			model: NonNullable<BambuPrinterOptions["model"]>,
+			extra: PrintReport = {},
+		) {
+			const url = new URL(`fixtures/${fixture}.json`, import.meta.url);
+			const report = JSON.parse(readFileSync(url, "utf8")) as PrintReport;
+			const context = await setup(
+				{ state: { ...report, ...extra } },
+				{ model },
+			);
+			await context.printer.connect();
+			/** Runs `action` and returns the sections it sent, in order. */
+			const sent = async (action: () => Promise<void>, count = 1) => {
+				const isOwn = (r: Record<string, Record<string, unknown>>) =>
+					!r.pushing && !r.info;
+				const before = context.fake.requests.filter(isOwn).length;
+				await action();
+				await vi.waitFor(() =>
+					expect(context.fake.requests.filter(isOwn)).toHaveLength(
+						before + count,
+					),
+				);
+				return context.fake.requests
+					.filter(isOwn)
+					.slice(before)
+					.map((r) => Object.values(r)[0]);
+			};
+			return { ...context, sent };
+		}
+
+		it("loads and unloads at the filament's own temperature", async () => {
+			const { printer, sent } = await connectTo("h2d", "H2D");
+			// Tray 7 (PETG, 230-260) is loaded; tray 0 takes 190-230.
+			expect(await sent(() => printer.loadFilament(0))).toMatchObject([
+				{ target: 0, ams_id: 0, slot_id: 0, curr_temp: 245, tar_temp: 210 },
+			]);
+			expect(
+				await sent(() => printer.loadFilament(0, { temperature: 225 })),
+			).toMatchObject([{ tar_temp: 225 }]);
+			expect(await sent(() => printer.unloadFilament())).toMatchObject([
+				{ target: 255, ams_id: 1, slot_id: 255, tar_temp: 245 },
+			]);
+			await expect(printer.loadFilament(300)).rejects.toThrow(/0 to 255/);
+		});
+
+		it("maps the external spool of single-nozzle printers", async () => {
+			const { printer, sent } = await connectTo("a1", "A1");
+			expect(await sent(() => printer.loadFilament(254))).toMatchObject([
+				{ target: 254, ams_id: 255, slot_id: 0, tar_temp: 215 },
+			]);
+		});
+
+		it("uses the unit the P3C reports for its AMS", async () => {
+			const { printer, sent } = await connectTo("p3c", "P3C");
+			expect(
+				await sent(() =>
+					printer.print({ file: "/a.3mf", amsMapping: [-1, 38] }),
+				),
+			).toMatchObject([
+				{
+					ams_mapping: [-1, 38],
+					ams_mapping2: [
+						{ ams_id: 255, slot_id: 255 },
+						{ ams_id: 36, slot_id: 1 },
+					],
+				},
+			]);
+		});
+
+		it("resets pressure advance after changing a tray's filament", async () => {
+			const { printer, sent } = await connectTo("h2d", "H2D");
+			expect(
+				await sent(
+					() =>
+						printer.setTrayFilament(5, {
+							material: "PLA",
+							color: "FFFFFF",
+							minTemperature: 190,
+							maxTemperature: 230,
+						}),
+					2,
+				),
+			).toMatchObject([
+				{ command: "ams_filament_setting", ams_id: 1, slot_id: 1 },
+				{ command: "extrusion_cali_sel", tray_id: 5, filament_id: "GFL99" },
+			]);
+		});
+
+		it("dries with what the spools recommend", async () => {
+			const { printer, sent } = await connectTo("x1c", "X1C");
+			// ABS wants 80 °C, which the AMS 2 Pro can't reach.
+			expect(await sent(() => printer.startDrying(2))).toMatchObject([
+				{ ams_id: 2, temp: 65, duration: 8 },
+			]);
+			expect(await sent(() => printer.stopDrying(2))).toMatchObject([
+				{ ams_id: 2, mode: 0 },
+			]);
+			await expect(printer.startDrying(0)).rejects.toMatchObject({
+				code: "NOT_SUPPORTED",
+			});
+			await expect(printer.startDrying(9)).rejects.toMatchObject({
+				code: "INVALID_ARGUMENT",
+			});
+			await expect(
+				printer.startDrying(2, { temperature: 80, hours: 8 }),
+			).rejects.toThrow(/up to 65/);
+		});
+
+		it("refuses to dry on firmware that ignores the command", async () => {
+			const ams = { ams: [{ id: "128", info: "2004", tray: [] }] };
+			const { printer, sent, fake } = await connectTo("a1", "A1", { ams });
+			const program = { temperature: 65, hours: 8 };
+			await expect(printer.startDrying(128, program)).rejects.toThrow(
+				/touchscreen/,
+			);
+			const updated = nextEvent(printer, "status");
+			fake.report({ fun2: "20" });
+			await updated;
+			expect(await sent(() => printer.startDrying(128, program))).toHaveLength(
+				1,
+			);
+		});
+
+		it("changes only settings the printer has", async () => {
+			const { printer, sent } = await connectTo("a1", "A1");
+			expect(
+				await sent(
+					() =>
+						printer.updateSettings({
+							promptSound: true,
+							estimateRemaining: false,
+						}),
+					2,
+				),
+			).toMatchObject([
+				{ sound_enable: true },
+				{
+					tray_read_option: true,
+					startup_read_option: false,
+					calibrate_remain_flag: false,
+				},
+			]);
+			await expect(
+				printer.updateSettings({ autoRefill: true, spaghettiDetection: "low" }),
+			).rejects.toMatchObject({ code: "NOT_SUPPORTED" });
+		});
+
+		it("checks that the model has the hardware", async () => {
+			const { printer } = await connectTo("a1", "A1");
+			const unsupported = { code: "NOT_SUPPORTED" };
+			await expect(printer.setAirDuct("heating")).rejects.toMatchObject(
+				unsupported,
+			);
+			await expect(printer.moveHotendRack("up")).rejects.toMatchObject(
+				unsupported,
+			);
+			await expect(printer.setChamberTemperature(50)).rejects.toMatchObject(
+				unsupported,
+			);
+			await expect(printer.switchCamera("birdseye")).rejects.toMatchObject(
+				unsupported,
+			);
+			await expect(
+				printer.setNozzleTemperature(200, { nozzle: 1 }),
+			).rejects.toMatchObject({ code: "INVALID_ARGUMENT" });
+		});
+
+		it("won't extrude through a cold nozzle", async () => {
+			const { printer, sent } = await connectTo("h2d", "H2D");
+			await expect(printer.extrude(5, { nozzle: 1 })).rejects.toThrow(
+				/at 47 °C/,
+			);
+			expect(await sent(() => printer.extrude(5))).toMatchObject([
+				{ command: "gcode_line" },
+			]);
+		});
+
+		it("dismisses the current print error", async () => {
+			const { printer, sent } = await connectTo("a1", "A1", {
+				print_error: 0x07038012,
+				subtask_id: "42",
+			});
+			expect(await sent(() => printer.clearPrintError())).toMatchObject([
+				{ subtask_id: "42", print_error: 0x07038012 },
+			]);
+		});
+	});
+
+	it("emits alerts and print errors once, when they appear", async () => {
+		const old = { attr: 0x03000100, code: 0x00010007 };
+		const { fake, printer } = await setup({
+			state: { ...DEFAULT_STATE, hms: [old] },
+		});
+		const alerts: string[] = [];
+		printer.on("alert", (alert) => alerts.push(alert.code));
+		await printer.connect();
+		expect(alerts).toEqual([]);
+
+		const error = nextEvent(printer, "printError");
+		fake.report({
+			hms: [old, { attr: 0x07000100, code: 0x00010001 }],
+			print_error: 0x07038012,
+		});
+		await expect(error).resolves.toMatchObject([{ code: "0703-8012" }]);
+		const updated = nextEvent(printer, "status");
+		fake.report({ mc_percent: 5 });
+		await updated;
+		expect(alerts).toEqual(["0700-0100-0001-0001"]);
 	});
 
 	it("requires a target path when uploading a buffer", async () => {
