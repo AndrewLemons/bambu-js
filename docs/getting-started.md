@@ -45,7 +45,7 @@ When you're done, call `await printer.disconnect()`. With `await using`, that ha
 
 ## Choosing the model
 
-The model affects how bambu-js builds commands (file URLs differ between models), which camera protocol it uses, and how it reads status. For the A1, A1 mini, P1P, P1S, X1 Carbon, X1E, and H2D it's worked out from the serial number. For other models, pass it:
+The model affects how bambu-js builds commands (file URLs differ between models), which camera protocol it uses, and how it reads status. It's worked out from the serial number. If that fails, for example on a model newer than your version of bambu-js, pass the closest one:
 
 ```ts
 new BambuPrinter({ host, serial, accessCode, model: "H2S" });
@@ -58,6 +58,7 @@ printer.model.name; // "H2S"
 printer.model.nozzles; // 1
 printer.model.camera; // "rtsp"
 printer.model.buildVolume; // [340, 320, 340]
+printer.model.maxTemperatures; // { nozzle: 350, bed: 120, chamber: 65 }
 ```
 
 The `models` export has the same information for every supported model.

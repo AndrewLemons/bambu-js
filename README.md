@@ -50,13 +50,18 @@ const { status } = printer;
 
 status.state; // "idle" | "preparing" | "printing" | "paused" | "finished" | "failed" | ...
 status.job; // { name, progress, remainingMinutes, layer, totalLayers, ... }
-status.nozzles; // [{ id, temperature: { current, target }, diameter, material }]
+status.nozzles; // [{ id, active, temperature: { current, target }, diameter, material, tray }]
 status.bed; // { current, target }
-status.ams.units; // AMS units with humidity and trays (material, color, remaining)
-status.hms; // active alerts, with readable messages
+status.ams.units; // AMS units with humidity, drying, and trays (material, color, remaining)
+status.hms; // active alerts, with readable messages and a link to the fix
+status.doorOpen; // true, false, or null on models without a sensor
+status.settings; // options from the printer's own menus
 
 printer.on("status", (status, previous) => {
 	/* every update */
+});
+printer.on("alert", (alert) => {
+	console.warn(alert.message, alert.url);
 });
 ```
 
@@ -74,6 +79,10 @@ await printer.setLight("chamber_light", true);
 await printer.setBedTemperature(60);
 await printer.setFan("partCooling", 50);
 await printer.sendGcode(["G28", "M400"]);
+
+await printer.setChamberTemperature(50);
+await printer.setAirDuct("heating");
+await printer.updateSettings({ promptSound: false, autoRefill: true });
 
 // Wait for something to happen
 await printer.waitFor((s) => s.state === "paused", { timeout: 30_000 });
@@ -95,6 +104,31 @@ await printer.print({
 ```
 
 The 3MF needs to be sliced (exported with "Export plate sliced file" or sent from Bambu Studio or OrcaSlicer). See [Printing](docs/printing.md) for AMS mapping and the other options.
+
+`readProject()` tells you what's in a sliced file before you print it, and `printer.getCurrentPlate()` does the same for the job that's running:
+
+```ts
+import { readProject } from "bambu-js";
+
+const { plates } = await readProject("./part.3mf");
+plates[0].printSeconds; // 2076
+plates[0].filaments; // [{ material: "PLA", color: "#FB02FFFF", grams: 10.67, ... }]
+plates[0].objects; // [{ id: 54, name: "Cube" }]
+plates[0].thumbnail; // PNG
+```
+
+### Look after filament
+
+```ts
+await printer.loadFilament(2); // heats to what the filament needs
+await printer.startDrying(0, { temperature: 55, hours: 8 });
+await printer.setTrayFilament(1, {
+	material: "PETG",
+	color: "#1E90FF",
+	minTemperature: 230,
+	maxTemperature: 260,
+});
+```
 
 ### Manage files
 
@@ -194,4 +228,4 @@ Bug reports and pull requests are welcome, especially from people who own the le
 
 ## License
 
-[MIT](LICENSE.md). bambu-js isn't affiliated with or endorsed by Bambu Lab.
+[MIT](LICENSE.md), with [third-party data](THIRD_PARTY_NOTICES.md) from [ha-bambulab](https://github.com/greghesp/ha-bambulab), whose authors worked out much of what the reports mean. bambu-js isn't affiliated with or endorsed by Bambu Lab.

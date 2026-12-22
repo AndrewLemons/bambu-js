@@ -16,16 +16,17 @@ pnpm install
 
 ## Everyday commands
 
-| Command           | What it does                                         |
-| ----------------- | ---------------------------------------------------- |
-| `pnpm test`       | Runs the test suite once                             |
-| `pnpm test:watch` | Re-runs tests as you edit                            |
-| `pnpm lint:fix`   | Formats and lints with Biome, fixing what it can     |
-| `pnpm typecheck`  | Type-checks `src`, `test`, `scripts`, and `examples` |
-| `pnpm build`      | Builds ESM and CommonJS output into `dist/`          |
-| `pnpm verify`     | Everything CI runs, in one go                        |
-| `pnpm run docs`   | Builds the API reference into `docs-site/`           |
-| `pnpm hms:update` | Refreshes the HMS message catalog from Bambu Lab     |
+| Command                 | What it does                                          |
+| ----------------------- | ----------------------------------------------------- |
+| `pnpm test`             | Runs the test suite once                              |
+| `pnpm test:watch`       | Re-runs tests as you edit                             |
+| `pnpm lint:fix`         | Formats and lints with Biome, fixing what it can      |
+| `pnpm typecheck`        | Type-checks `src`, `test`, `scripts`, and `examples`  |
+| `pnpm build`            | Builds ESM and CommonJS output into `dist/`           |
+| `pnpm verify`           | Everything CI runs, in one go                         |
+| `pnpm run docs`         | Builds the API reference into `docs-site/`            |
+| `pnpm hms:update`       | Refreshes the HMS message catalog from Bambu Lab      |
+| `pnpm filaments:update` | Refreshes filament and color names from ha-bambulab   |
 
 The tests don't need a printer. `test/support/fake-printer.ts` starts an MQTT broker, an FTPS server, and a camera stream on localhost that answer the way a printer does. If you find something the fake gets wrong, fix the fake too.
 
@@ -47,7 +48,9 @@ src/
   camera/           Port-6000 JPEG stream and RTSP-through-ffmpeg
   discovery.ts      SSDP listener
   state/            Raw report types, merging, and the normalized status
+  project/          Reads sliced 3MF files
   hms/              HMS helpers and the generated message catalog
+  filaments/        Filament and color names, also generated
 test/               Vitest suites and the fake printer
 examples/           Runnable scripts
 docs/               Guides, also published with the API reference
@@ -56,7 +59,7 @@ docs/               Guides, also published with the API reference
 ## Adding a printer model
 
 1. Add an entry to `MODELS` in `src/models.ts`. The `codes` are what the printer announces over SSDP (`DevModel.bambu.com`) and what Bambu Studio writes into 3MF files.
-2. If the model reports state in a new shape, extend `src/state/report.ts` and teach `parseStatus` in `src/state/status.ts` to read it. Add a fixture-based test in `test/status.test.ts`.
+2. If the model reports state in a new shape, extend `src/state/report.ts` and teach `parseStatus` in `src/state/` to read it. Save the report in `test/fixtures/` and test it in `test/fixtures.test.ts`.
 3. Update the model table in `README.md`.
 
 Please attach a real `pushall` report to the PR. Log the `report` event, or subscribe to `device/<serial>/report` with any MQTT client, then remove the serial number and anything else personal.
