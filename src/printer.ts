@@ -1,7 +1,7 @@
 import { isUtf8 } from "node:buffer";
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { basename } from "node:path";
+import { basename, posix } from "node:path";
 import mqtt from "mqtt";
 import { CameraClient, type CameraClientOptions } from "./camera";
 import type {
@@ -36,6 +36,7 @@ import {
 	type PrinterModel,
 	resolveModel,
 } from "./models";
+import { type ProjectPlate, readProject } from "./project";
 import type { AmsUnitStatus, TrayStatus } from "./state/ams";
 import { isStatusReport, mergeReport } from "./state/merge";
 import type {
@@ -131,6 +132,16 @@ export interface WaitOptions {
 	signal?: AbortSignal;
 }
 
+/** The plate being printed; see {@link BambuPrinter.getCurrentPlate}. */
+export interface CurrentPlate {
+	/** Path of the 3MF file on the printer. */
+	file: string;
+	plate: ProjectPlate;
+}
+
+/** Folders jobs from the slicer and from Bambu Cloud end up in. */
+const PROJECT_FOLDERS = ["/cache", "/"];
+
 /** Below this, filament is too stiff to push through the nozzle. */
 const MIN_EXTRUDE_TEMPERATURE = 170;
 
@@ -147,6 +158,11 @@ function notSupported(message: string): BambuError {
 function midpoint(tray: TrayStatus | undefined): number | undefined {
 	const range = tray?.nozzleTemperature;
 	return range ? Math.round((range.min + range.max) / 2) : undefined;
+}
+
+/** A job's file name without its folder and extension. */
+function jobName(file: string): string {
+	return posix.basename(file).replace(/(\.gcode)?\.3mf$/i, "");
 }
 
 function errorMessage(error: unknown): string {
@@ -595,6 +611,54 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 		}
 		await this.files.upload(source, file, onProgress ? { onProgress } : {});
 		await this.print({ ...printOptions, file });
+	}
+
+	/**
+	 * Downloads the 3MF file of the current (or last) job and reads the plate
+	 * being printed: the filament it needs, the objects on it with the ids
+	 * {@link skipObjects} takes, and its preview image.
+	 *
+	 * Returns `null` if the file isn't on the printer's SD card or USB drive.
+	 * Some models keep jobs in internal storage, which can't be read. The
+	 * whole file is downloaded, so call this once per print.
+	 */
+	async getCurrentPlate(): Promise<CurrentPlate | null> {
+		const { job } = this.status;
+		const names = new Set<string>();
+		const folders = new Set(PROJECT_FOLDERS);
+		if (job.name) names.add(jobName(job.name));
+		if (job.file && /\.3mf$/i.test(job.file)) {
+			names.add(jobName(job.file));
+			const path = job.file.replace(/^\/(sdcard|media\/usb0)\//, "/");
+			folders.add(posix.dirname(posix.join("/", path)));
+		}
+		if (names.size === 0) return null;
+
+		for (const folder of folders) {
+			const entries = await this.files.list(folder).catch((error: unknown) => {
+				if (error instanceof BambuError && error.code === "FILE_NOT_FOUND") {
+					return [];
+				}
+				throw error;
+			});
+			const [match] = entries
+				.filter(
+					(entry) =>
+						entry.type === "file" &&
+						/\.3mf$/i.test(entry.name) &&
+						names.has(jobName(entry.name)),
+				)
+				.sort((a, b) => Number(b.modifiedAt ?? 0) - Number(a.modifiedAt ?? 0));
+			if (!match) continue;
+			const { plates } = await readProject(
+				await this.files.download(match.path),
+			);
+			const plate =
+				plates.find((p) => p.index === job.plate) ??
+				(plates.length === 1 ? plates[0] : undefined);
+			if (plate) return { file: match.path, plate };
+		}
+		return null;
 	}
 
 	/** Sets the speed preset. */

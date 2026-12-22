@@ -9,6 +9,7 @@ import {
 	type FakePrinterOptions,
 	startFakePrinter,
 } from "./support/fake-printer";
+import { makeZip, PROJECT_FILES } from "./support/zip";
 
 let fake: FakePrinter | undefined;
 let printer: BambuPrinter | undefined;
@@ -511,6 +512,27 @@ describe("BambuPrinter", () => {
 		fake.report({ mc_percent: 5 });
 		await updated;
 		expect(alerts).toEqual(["0700-0100-0001-0001"]);
+	});
+
+	it("reads the plate being printed", async () => {
+		const { fake, printer } = await setup({
+			state: { ...DEFAULT_STATE, subtask_name: "Cube", plate_idx: 2 },
+		});
+		await printer.connect();
+		expect(await printer.getCurrentPlate()).toBeNull();
+		await printer.files.upload(makeZip(PROJECT_FILES), "/cache/Cube.gcode.3mf");
+		await expect(printer.getCurrentPlate()).resolves.toMatchObject({
+			file: "/cache/Cube.gcode.3mf",
+			plate: { index: 2, objects: [{ id: 54 }] },
+		});
+
+		const updated = nextEvent(printer, "status");
+		fake.report({ subtask_name: "x", gcode_file: "/sdcard/jobs/Other.3mf" });
+		await updated;
+		await printer.files.upload(makeZip(PROJECT_FILES), "/jobs/Other.3mf");
+		await expect(printer.getCurrentPlate()).resolves.toMatchObject({
+			file: "/jobs/Other.3mf",
+		});
 	});
 
 	it("requires a target path when uploading a buffer", async () => {

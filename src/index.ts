@@ -75,10 +75,18 @@ export {
 } from "./models";
 export type {
 	BambuPrinterOptions,
+	CurrentPlate,
 	PrinterEvents,
 	WaitOptions,
 } from "./printer";
 export { BambuPrinter } from "./printer";
+export type {
+	Project,
+	ProjectFilament,
+	ProjectObject,
+	ProjectPlate,
+} from "./project";
+export { readProject } from "./project";
 export type {
 	AmsActivity,
 	AmsStatus,
