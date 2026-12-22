@@ -1,8 +1,15 @@
 import type { HmsAlert } from "../hms";
 import { decodeHms, describePrintError, formatPrintError } from "../hms";
 import type { ModelInfo } from "../models";
-import type { PrintReport, RawAmsUnit, RawTray } from "./report";
+import type { AmsStatus } from "./ams";
+import { parseAms, parseMapping } from "./ams";
+import type { HotendRackStatus, NozzleStatus, Temperature } from "./nozzles";
+import { parseNozzles, parseRack } from "./nozzles";
+import type { PrintReport } from "./report";
+import type { PrinterSettings } from "./settings";
+import { parseSettings } from "./settings";
 import { stageName } from "./stages";
+import { bits, flag, list, num, str, unpackTemperature } from "./values";
 
 /**
  * What the printer is doing, simplified from `gcode_state`.
@@ -22,27 +29,6 @@ export type PrintState =
 /** Print speed presets, as shown on the printer. */
 export type SpeedLevel = "silent" | "standard" | "sport" | "ludicrous";
 
-/** A current reading and its target, in °C. */
-export interface Temperature {
-	current: number | null;
-	target: number | null;
-}
-
-export interface NozzleStatus {
-	/**
-	 * Extruder id as the printer reports it. Single-nozzle printers use 0. On
-	 * the H2D and other dual-nozzle models, 0 is the right nozzle and 1 the left.
-	 */
-	id: number;
-	temperature: Temperature;
-	/** Diameter in millimetres, e.g. `0.4`. */
-	diameter: number | null;
-	/** e.g. `"hardened_steel"`, `"stainless_steel"`, or `"tungsten_carbide"`. */
-	material: string | null;
-	/** Flow type, on models that report it. */
-	flow: "standard" | "high_flow" | "tpu_high_flow" | null;
-}
-
 export interface JobStatus {
 	/** The job name shown on the printer (`subtask_name`). */
 	name: string | null;
@@ -54,6 +40,23 @@ export interface JobStatus {
 	remainingMinutes: number | null;
 	layer: number | null;
 	totalLayers: number | null;
+	/** Plate number inside the 3MF, starting at 1. */
+	plate: number | null;
+	/** Bambu Cloud task id. `null` for prints started over the LAN. */
+	id: string | null;
+	/** Where the print was started: Bambu Cloud, or the LAN or printer itself. */
+	source: "cloud" | "local" | null;
+	/** When the print started, on firmware that reports it. */
+	startedAt: Date | null;
+	/** How much of the file the printer has downloaded or prepared, in percent. */
+	preparePercent: number | null;
+	/**
+	 * Tray id for each of the slicer's filaments, in order. `null` for
+	 * filaments this plate doesn't use. Empty when the printer didn't say.
+	 */
+	trays: (number | null)[];
+	/** Ids of objects skipped during this print. */
+	skippedObjects: number[];
 }
 
 export interface StageStatus {
@@ -62,65 +65,62 @@ export interface StageStatus {
 	name: string | null;
 }
 
-export type AmsType = "ams" | "ams_lite" | "ams_2_pro" | "ams_ht" | "unknown";
-
-export interface TrayStatus {
-	/**
-	 * Tray id the printer uses in commands and `tray_now`: `unit * 4 + slot`
-	 * for four-slot units, the unit id for AMS HT, and 254 or 255 for the
-	 * external spool holder.
-	 */
-	id: number;
-	/** AMS unit id, or `null` for an external spool. */
-	unit: number | null;
-	/** Slot within the unit, starting at 0. */
-	slot: number;
-	/** `true` when nothing is loaded. */
-	empty: boolean;
-	/** Material, e.g. `"PLA"`. */
-	material: string | null;
-	/** Color as `#RRGGBBAA`, or `null` when unknown. */
-	color: string | null;
-	/** Every color of a multi-color filament, as `#RRGGBBAA`. */
-	colors: string[];
-	/** Brand or product name, e.g. `"PLA Basic"`. */
-	name: string | null;
-	/** Bambu filament preset id, e.g. `"GFA00"`. */
-	filamentId: string | null;
-	/** Remaining filament in percent, when the spool's RFID tag reports it. */
-	remaining: number | null;
-	/** Recommended nozzle temperature range in °C. */
-	nozzleTemperature: { min: number; max: number } | null;
-}
-
-export interface AmsUnitStatus {
-	id: number;
-	type: AmsType;
-	/** Humidity level from 1 (wet) to 5 (dry). */
-	humidityLevel: number | null;
-	/** Relative humidity in percent, on firmware that reports it. */
-	humidity: number | null;
-	temperature: number | null;
-	/** The nozzle this unit feeds, on dual-nozzle printers. */
-	nozzle: number | null;
-	trays: TrayStatus[];
-}
-
-export interface AmsStatus {
-	units: AmsUnitStatus[];
-	/** External spool holders. */
-	external: TrayStatus[];
-	/** Id of the tray feeding the nozzle, or `null` if none. */
-	activeTray: number | null;
-}
-
 /** Fan speeds in percent (0-100). `null` means the printer didn't report it. */
 export interface FanStatus {
 	partCooling: number | null;
 	auxiliary: number | null;
+	/** The second auxiliary fan, on models that can have one. */
+	secondaryAuxiliary: number | null;
 	chamber: number | null;
 	heatbreak: number | null;
 }
+
+/**
+ * Where the airflow goes: `cooling` pulls in outside air, `heating` recycles
+ * chamber air through the filter, `exhaust` blows it out, and `full_cooling`
+ * runs everything.
+ */
+export type AirDuctMode = "cooling" | "heating" | "exhaust" | "full_cooling";
+
+export interface AirDuctStatus {
+	mode: AirDuctMode | null;
+	/** Modes this printer accepts in `setAirDuct()`. */
+	availableModes: AirDuctMode[];
+}
+
+/** The SD card or USB drive. */
+export interface StorageStatus {
+	state: "missing" | "ready" | "abnormal" | "read_only";
+	totalBytes: number | null;
+	freeBytes: number | null;
+}
+
+export interface FirmwareStatus {
+	/** Whether Bambu Lab offers a newer version. `null` if unknown. */
+	updateAvailable: boolean | null;
+	/** The version on offer. */
+	newVersion: string | null;
+	/** `true` while an update is being installed. */
+	updating: boolean;
+	/** Progress of that update in percent. */
+	progress: number | null;
+}
+
+/** An add-on mounted on the toolhead of an H2 series printer. */
+export type Attachment = "laser_10w" | "laser_40w" | "cutter";
+
+export type AirPurifierGear = "off" | "silent" | "standard" | "max" | "auto";
+
+export interface AirPurifierStatus {
+	gear: AirPurifierGear | null;
+	/** Particulate level it measures. */
+	particulates: number | null;
+	/** Fan speed in revolutions per minute. */
+	rpm: number | null;
+}
+
+/** Cameras the live view can switch between. */
+export type CameraName = "main" | "birdseye";
 
 export type LightMode = "on" | "off" | "flashing";
 
@@ -133,12 +133,26 @@ export interface PrinterStatus {
 	/** The raw `gcode_state` value, for cases `state` doesn't cover. */
 	gcodeState: string | null;
 	stage: StageStatus | null;
+	/** Every stage of the current or last job, in order. */
+	stageQueue: StageStatus[];
 	job: JobStatus;
 	nozzles: NozzleStatus[];
+	/** The hotend rack. `null` on models without one. */
+	rack: HotendRackStatus | null;
 	bed: Temperature;
 	/** Chamber temperature in °C, on models with a chamber sensor. */
 	chamberTemperature: number | null;
+	/** Target chamber temperature in °C, on models with a chamber heater. */
+	chamberTarget: number | null;
 	fans: FanStatus;
+	/** `null` on models without switchable airflow. */
+	airDuct: AirDuctStatus | null;
+	/** `null` on models without a door sensor. */
+	doorOpen: boolean | null;
+	/** Whether the H2 series' top cover is open. `null` on other models. */
+	topCoverOpen: boolean | null;
+	/** Which axes have been homed. */
+	homed: { x: boolean; y: boolean; z: boolean } | null;
 	speed: { level: SpeedLevel | null; percent: number | null };
 	lights: Partial<Record<string, LightMode>>;
 	ams: AmsStatus;
@@ -150,11 +164,36 @@ export interface PrinterStatus {
 	wifiSignal: number | null;
 	/** Whether the SD card or USB drive is mounted. */
 	storageMounted: boolean | null;
+	storage: StorageStatus | null;
+	network: {
+		/** The printer's own IPv4 address. */
+		ip: string | null;
+		/** `true` on Ethernet, `false` on Wi-Fi. */
+		wired: boolean | null;
+	};
+	firmware: FirmwareStatus;
+	/**
+	 * Whether Developer Mode is on. When it's off, the printer ignores most
+	 * commands. `null` on firmware from before the setting existed.
+	 */
+	developerMode: boolean | null;
+	/** Settings from the printer's own menus. */
+	settings: PrinterSettings;
+	/** The laser or cutter on the toolhead, if any. */
+	attachment: Attachment | null;
+	/** An attached Bambu Lab air purifier. */
+	airPurifier: AirPurifierStatus | null;
 	camera: {
 		/** Whether LAN liveview (RTSP) is on. `null` on models that don't say. */
 		liveview: boolean | null;
 		recording: boolean | null;
 		timelapse: boolean | null;
+		/** e.g. `"1080p"`. */
+		resolution: string | null;
+		/** The camera the live view shows, on models with several. */
+		active: CameraName | null;
+		/** Cameras `switchCamera()` accepts. Empty on models with one. */
+		available: CameraName[];
 	};
 }
 
@@ -177,46 +216,45 @@ const SPEED_LEVELS: Record<number, SpeedLevel> = {
 	4: "ludicrous",
 };
 
-const AMS_TYPES: Record<number, AmsType> = {
-	1: "ams",
-	2: "ams_lite",
-	3: "ams_2_pro",
-	4: "ams_ht",
+const AIR_DUCT_MODES: Record<number, AirDuctMode> = {
+	0: "cooling",
+	1: "heating",
+	2: "exhaust",
+	3: "full_cooling",
 };
 
-const NOZZLE_MATERIALS: Record<string, string> = {
-	H: "hardened_steel",
-	S: "stainless_steel",
-	T: "tungsten_carbide",
-	B: "brass",
+const ATTACHMENTS: Record<string, Attachment> = {
+	LB00: "laser_10w",
+	LB01: "laser_40w",
+	CP00: "cutter",
 };
 
-const NOZZLE_FLOWS: Record<string, NozzleStatus["flow"]> = {
-	S: "standard",
-	A: "standard",
-	X: "standard",
-	H: "high_flow",
-	E: "high_flow",
-	B: "high_flow",
-	U: "tpu_high_flow",
+const STORAGE_STATES: Record<number, StorageStatus["state"]> = {
+	0: "missing",
+	1: "ready",
+	2: "abnormal",
+	3: "read_only",
 };
 
-function num(value: unknown): number | null {
-	if (value === undefined || value === null || value === "") return null;
-	const n = typeof value === "number" ? value : Number(value);
-	return Number.isFinite(n) ? n : null;
-}
+const PURIFIER_GEARS: Record<number, AirPurifierGear> = {
+	0: "off",
+	1: "silent",
+	2: "standard",
+	3: "max",
+	15: "auto",
+};
 
-function str(value: unknown): string | null {
-	return typeof value === "string" && value.length > 0 ? value : null;
-}
+const CAMERAS: Record<number, CameraName> = { 4: "main", 5: "birdseye" };
 
-/** Splits a packed `(target << 16) | current` temperature word. */
-function unpackTemperature(value: unknown): Temperature {
-	const n = num(value);
-	if (n === null) return { current: null, target: null };
-	return { current: n & 0xffff, target: (n >>> 16) & 0xffff };
-}
+const UPDATING = new Set([
+	"DOWNLOADING",
+	"FLASHING",
+	"UPGRADE_REQUEST",
+	"PRE_FLASH_START",
+	"PRE_FLASH_SUCCESS",
+]);
+
+const IDLE_STAGE = -1;
 
 function fanPercent(value: unknown): number | null {
 	const n = num(value);
@@ -225,99 +263,138 @@ function fanPercent(value: unknown): number | null {
 	return Math.min(100, Math.round((n / 15) * 10) * 10);
 }
 
-function color(value: unknown): string | null {
-	const s = str(value)?.toUpperCase();
-	if (!s || !/^[0-9A-F]{6}([0-9A-F]{2})?$/.test(s)) return null;
-	const full = s.length === 6 ? `${s}FF` : s;
-	return full === "00000000" ? null : `#${full}`;
-}
-
-function tray(raw: RawTray, id: number, unit: number | null): TrayStatus {
-	const material = str(raw.tray_type);
-	const min = num(raw.nozzle_temp_min);
-	const max = num(raw.nozzle_temp_max);
-	const remain = num(raw.remain);
+function fans(report: PrintReport): FanStatus {
+	const parts = list<{ id: number; state?: number }>(
+		report.device?.airduct?.parts,
+	);
+	// Newer models report exact percentages here and leave the old fields at 0.
+	const part = (id: number) =>
+		bits(parts.find((p) => p.id === id)?.state, 0, 8);
+	const hasParts = parts.length > 0;
 	return {
-		id,
-		unit,
-		slot: num(raw.id) ?? 0,
-		empty: material === null,
-		material,
-		color: color(raw.tray_color),
-		colors: (raw.cols ?? []).map(color).filter((c) => c !== null),
-		name: str(raw.tray_sub_brands),
-		filamentId: str(raw.tray_info_idx),
-		remaining: remain !== null && remain >= 0 ? remain : null,
-		nozzleTemperature:
-			min !== null && max !== null && max > 0 ? { min, max } : null,
+		partCooling: hasParts ? part(16) : fanPercent(report.cooling_fan_speed),
+		auxiliary: hasParts ? part(32) : fanPercent(report.big_fan1_speed),
+		secondaryAuxiliary: part(160),
+		chamber: hasParts ? part(48) : fanPercent(report.big_fan2_speed),
+		heatbreak: fanPercent(report.heatbreak_fan_speed),
 	};
 }
 
-function amsUnit(raw: RawAmsUnit, model: ModelInfo): AmsUnitStatus {
-	const id = num(raw.id) ?? 0;
-	const info = raw.info ? Number.parseInt(raw.info, 16) : Number.NaN;
-	const hasInfo = Number.isFinite(info);
-	const type =
-		(hasInfo ? AMS_TYPES[info & 0xf] : undefined) ??
-		(id >= 128 ? "ams_ht" : "unknown");
-	let nozzle: number | null = null;
-	if (model.nozzles > 1) {
-		nozzle = hasInfo ? (info >> 8) & 0xf : Math.floor(id / 2);
-	}
+function airDuct(report: PrintReport, model: ModelInfo): AirDuctStatus | null {
+	const duct = report.device?.airduct;
+	if (!model.airDuct || !duct) return null;
 	return {
-		id,
-		type,
-		humidityLevel: num(raw.humidity),
-		humidity: num(raw.humidity_raw),
-		temperature: num(raw.temp),
-		nozzle,
-		trays: (raw.tray ?? []).map((t) => {
-			const slot = num(t.id) ?? 0;
-			return tray(t, id >= 128 ? id : id * 4 + slot, id);
-		}),
+		mode: AIR_DUCT_MODES[num(duct.modeCur) ?? -1] ?? null,
+		availableModes: list<{ modeId: number }>(duct.modeList)
+			.map((mode) => AIR_DUCT_MODES[mode.modeId])
+			.filter((mode) => mode !== undefined),
 	};
 }
 
-function nozzles(report: PrintReport): NozzleStatus[] {
-	const extruders = report.device?.extruder?.info;
-	const nozzleInfo = report.device?.nozzle?.info ?? [];
-
-	const describe = (id: number) => {
-		const info = nozzleInfo.find((n) => n.id === id);
-		const code = info?.type ?? "";
-		return {
-			diameter: num(info?.diameter),
-			material: NOZZLE_MATERIALS[code.charAt(0)] ?? null,
-			flow: NOZZLE_FLOWS[code.charAt(1)] ?? null,
-		};
+function storage(report: PrintReport): StorageStatus | null {
+	const code = bits(report.aux, 12, 2) ?? bits(report.home_flag, 8, 2);
+	const state =
+		code !== null
+			? STORAGE_STATES[code]
+			: typeof report.sdcard === "boolean"
+				? report.sdcard
+					? "ready"
+					: "missing"
+				: undefined;
+	if (!state) return null;
+	const drive = list<{ name: string; total?: string; used?: string }>(
+		report.device?.storage,
+	).find((s) => s.name === "usb");
+	const total = num(drive?.total) ?? num(report.ipcam?.tl_external_total_kb);
+	const used = num(drive?.used);
+	const free =
+		total !== null && used !== null
+			? total - used
+			: num(report.ipcam?.tl_external_free_kb);
+	const known = total !== null && total > 0;
+	return {
+		state,
+		totalBytes: known ? total * 1024 : null,
+		freeBytes: known && free !== null ? free * 1024 : null,
 	};
+}
 
-	if (extruders && extruders.length > 0) {
-		return extruders
-			.map((extruder, index) => {
-				const id = extruder.id ?? index;
-				return {
-					id,
-					temperature: unpackTemperature(extruder.temp),
-					...describe(id),
-				};
-			})
-			.sort((a, b) => a.id - b.id);
-	}
+/** Addresses are 32-bit integers with the first octet in the lowest byte. */
+function ipAddress(value: unknown): string | null {
+	const n = num(value);
+	if (!n) return null;
+	return [0, 8, 16, 24].map((shift) => (n >>> shift) & 0xff).join(".");
+}
 
-	const fromDevice = nozzleInfo.length > 0 ? describe(0) : null;
-	return [
-		{
-			id: 0,
-			temperature: {
-				current: num(report.nozzle_temper),
-				target: num(report.nozzle_target_temper),
-			},
-			diameter: num(report.nozzle_diameter) ?? fromDevice?.diameter ?? null,
-			material: str(report.nozzle_type) ?? fromDevice?.material ?? null,
-			flow: fromDevice?.flow ?? null,
-		},
-	];
+function firmware(report: PrintReport): FirmwareStatus {
+	const upgrade = report.upgrade_state;
+	const state = num(upgrade?.new_version_state);
+	const available = state === 1 ? true : state === 2 ? false : null;
+	const updating = UPDATING.has(str(upgrade?.status) ?? "");
+	const ota = list<{ name?: string; new_ver?: string }>(
+		upgrade?.new_ver_list,
+	).find((module) => module.name === "ota");
+	return {
+		updateAvailable: available,
+		newVersion: available
+			? (str(upgrade?.ota_new_version_number) ?? str(ota?.new_ver))
+			: null,
+		updating,
+		progress: updating ? num(upgrade?.progress) : null,
+	};
+}
+
+function developerMode(report: PrintReport): boolean | null {
+	// The bit means that commands have to be signed.
+	const signed = flag(report.fun, 29) ?? flag(report.flag3, 4);
+	return signed === null ? null : !signed;
+}
+
+function doorOpen(report: PrintReport, model: ModelInfo): boolean | null {
+	if (!model.doorSensor) return null;
+	// The first X models report it in a different place from everything since.
+	const old = model.id === "X1" || model.id === "X1C" || model.id === "X1E";
+	return flag(old ? report.home_flag : report.stat, 23);
+}
+
+function airPurifier(report: PrintReport): AirPurifierStatus | null {
+	if (!flag(report.aux, 37)) return null;
+	const aps = report.device?.aps;
+	return {
+		gear: PURIFIER_GEARS[num(aps?.gear) ?? -1] ?? null,
+		particulates: num(aps?.pm),
+		rpm: num(aps?.rpm),
+	};
+}
+
+function stage(id: number): StageStatus {
+	return { id, name: stageName(id) ?? null };
+}
+
+function currentStage(
+	report: PrintReport,
+	state: PrintState,
+): StageStatus | null {
+	const id = num(report.stage?._id) ?? num(report.stg_cur);
+	if (id === null) return null;
+	// 0 means printing, but it's also what some printers report between jobs.
+	const idle =
+		state === "failed" ||
+		(id === 0 &&
+			(state === "idle" ||
+				state === "finished" ||
+				report.print_type === "idle"));
+	return stage(idle ? IDLE_STAGE : id);
+}
+
+function plate(report: PrintReport): number | null {
+	const fromFile = str(report.gcode_file)?.match(/plate_(\d+)\.gcode$/i)?.[1];
+	return num(report.plate_idx) || num(fromFile);
+}
+
+function jobId(value: unknown): string | null {
+	const id = str(value);
+	return id === "0" ? null : id;
 }
 
 function enabled(value: unknown): boolean | null {
@@ -342,11 +419,13 @@ export function parseStatus(
 		: "unknown";
 	const preparing = state === "preparing";
 
-	const stageId = num(report.stg_cur);
 	const speedLevel = num(report.spd_lvl);
 	const printError = num(report.print_error) ?? 0;
 	const printErrorCode = formatPrintError(printError);
-	const trayNow = num(report.ams?.tray_now);
+	const chamber = unpackTemperature(report.device?.ctc?.info?.temp);
+	const startedAt = num(report.gcode_start_time);
+	const storageStatus = storage(report);
+	const source = report.print_type;
 
 	const bed =
 		report.bed_temper !== undefined
@@ -355,17 +434,6 @@ export function parseStatus(
 					target: num(report.bed_target_temper),
 				}
 			: unpackTemperature(report.device?.bed?.info?.temp);
-
-	const external: TrayStatus[] = [];
-	if (report.vir_slot && report.vir_slot.length > 0) {
-		for (const slot of report.vir_slot) {
-			const id = num(slot.id) ?? 255;
-			external.push({ ...tray(slot, id, null), slot: 0 });
-		}
-	} else if (report.vt_tray) {
-		const id = num(report.vt_tray.id) ?? 254;
-		external.push({ ...tray(report.vt_tray, id, null), slot: 0 });
-	}
 
 	const lights: Partial<Record<string, LightMode>> = {};
 	for (const light of report.lights_report ?? []) {
@@ -384,10 +452,8 @@ export function parseStatus(
 	return {
 		state,
 		gcodeState,
-		stage:
-			stageId === null
-				? null
-				: { id: stageId, name: stageName(stageId) ?? null },
+		stage: currentStage(report, state),
+		stageQueue: list<number>(report.stg).map(stage),
 		job: {
 			name: str(report.subtask_name),
 			file: str(report.gcode_file),
@@ -395,40 +461,76 @@ export function parseStatus(
 			remainingMinutes: preparing ? null : num(report.mc_remaining_time),
 			layer: preparing ? null : num(report.layer_num),
 			totalLayers: preparing ? null : num(report.total_layer_num),
+			plate: plate(report),
+			id: jobId(report.task_id),
+			source: source === "cloud" || source === "local" ? source : null,
+			startedAt: startedAt ? new Date(startedAt * 1000) : null,
+			preparePercent: num(report.gcode_file_prepare_percent),
+			trays: parseMapping(report),
+			skippedObjects: [...list<number>(report.s_obj)],
 		},
-		nozzles: nozzles(report),
+		nozzles: parseNozzles(report),
+		rack: parseRack(report, model),
 		bed,
 		chamberTemperature: model.chamberSensor
-			? (num(report.chamber_temper) ??
-				unpackTemperature(report.device?.ctc?.info?.temp).current)
+			? (num(report.chamber_temper) ?? chamber.current)
 			: null,
-		fans: {
-			partCooling: fanPercent(report.cooling_fan_speed),
-			auxiliary: fanPercent(report.big_fan1_speed),
-			chamber: fanPercent(report.big_fan2_speed),
-			heatbreak: fanPercent(report.heatbreak_fan_speed),
-		},
+		chamberTarget:
+			model.maxTemperatures.chamber !== null
+				? (chamber.target ?? num(report.ctt))
+				: null,
+		fans: fans(report),
+		airDuct: airDuct(report, model),
+		doorOpen: doorOpen(report, model),
+		topCoverOpen: model.id.startsWith("H2") ? flag(report.stat, 24) : null,
+		homed:
+			num(report.home_flag) === null
+				? null
+				: {
+						x: flag(report.home_flag, 0) === true,
+						y: flag(report.home_flag, 1) === true,
+						z: flag(report.home_flag, 2) === true,
+					},
 		speed: {
 			level: speedLevel === null ? null : (SPEED_LEVELS[speedLevel] ?? null),
 			percent: num(report.spd_mag),
 		},
 		lights,
-		ams: {
-			units: (report.ams?.ams ?? []).map((unit) => amsUnit(unit, model)),
-			external,
-			activeTray: trayNow === null || trayNow === 255 ? null : trayNow,
-		},
-		hms: (report.hms ?? []).map(decodeHms),
+		ams: parseAms(report, model),
+		hms: (report.hms ?? []).map((entry) => decodeHms(entry, model)),
 		printError: printErrorCode
 			? { code: printErrorCode, message: describePrintError(printError) }
 			: null,
 		wifiSignal: wifi ? num(Number.parseInt(wifi, 10)) : null,
-		storageMounted: typeof report.sdcard === "boolean" ? report.sdcard : null,
+		storageMounted:
+			typeof report.sdcard === "boolean"
+				? report.sdcard
+				: storageStatus && storageStatus.state === "ready",
+		storage: storageStatus,
+		network: {
+			ip:
+				list<{ ip: number }>(report.net?.info)
+					.map((net) => ipAddress(net.ip))
+					.find((ip) => ip !== null) ?? null,
+			wired: flag(report.net?.conf, 0),
+		},
+		firmware: firmware(report),
+		developerMode: developerMode(report),
+		settings: parseSettings(report, model),
+		attachment: report.device?.ext_tool?.mount
+			? (ATTACHMENTS[report.device.ext_tool.type ?? ""] ?? null)
+			: null,
+		airPurifier: airPurifier(report),
 		camera: {
 			liveview:
 				rtspUrl === undefined ? null : rtspUrl !== "disable" && rtspUrl !== "",
 			recording: enabled(report.ipcam?.ipcam_record),
 			timelapse: enabled(report.ipcam?.timelapse),
+			resolution: str(report.ipcam?.resolution),
+			active: CAMERAS[num(report.ipcam?.current_liveview) ?? -1] ?? null,
+			available: list<number>(report.ipcam?.support_liveview_cams)
+				.map((id) => CAMERAS[id])
+				.filter((name) => name !== undefined),
 		},
 	};
 }

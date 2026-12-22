@@ -1,6 +1,6 @@
 # Third-party notices
 
-The filament names and colors in `src/filaments/catalog.generated.ts` come from [ha-bambulab](https://github.com/greghesp/ha-bambulab), which is distributed under this license:
+The filament names and colors in `src/filaments/catalog.generated.ts` and the printer reports in `test/fixtures` come from [ha-bambulab](https://github.com/greghesp/ha-bambulab), which is distributed under this license:
 
 ```text
 MIT License

@@ -68,6 +68,9 @@ describe("parseStatus", () => {
 				diameter: 0.4,
 				material: "stainless_steel",
 				flow: null,
+				active: true,
+				tray: 0,
+				filamentDetected: null,
 			},
 		]);
 		expect(status.hms[0]?.code).toBe("0300-0100-0001-0007");
@@ -81,18 +84,19 @@ describe("parseStatus", () => {
 		expect(ams.activeTray).toBe(0);
 		expect(ams.units[0]).toMatchObject({
 			id: 0,
-			type: "unknown",
+			type: "ams",
 			humidityLevel: 4,
 			temperature: 26.1,
 			nozzle: null,
 		});
-		expect(ams.units[0]?.trays[0]).toEqual({
+		expect(ams.units[0]?.trays[0]).toMatchObject({
 			id: 0,
 			unit: 0,
 			slot: 0,
 			empty: false,
 			material: "PLA",
 			color: "#FF6A13FF",
+			colorName: "Orange",
 			colors: [],
 			name: "PLA Basic",
 			filamentId: "GFA00",
@@ -195,7 +199,7 @@ describe("parseStatus", () => {
 			},
 			models.H2D,
 		);
-		expect(status.nozzles).toEqual([
+		expect(status.nozzles).toMatchObject([
 			{
 				id: 0,
 				temperature: { current: 180, target: 0 },

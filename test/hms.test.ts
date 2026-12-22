@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { models } from "../src";
 import {
 	decodeHms,
 	describeHms,
@@ -36,6 +37,16 @@ describe("HMS", () => {
 		expect(decodeHms({ attr: 0x05000200, code: 0x00090001 }).severity).toBe(
 			"unknown",
 		);
+	});
+
+	it("names the component and links to the troubleshooting page", () => {
+		const entry = { attr: 0x07000100, code: 0x00010001 };
+		expect(decodeHms(entry).component).toBe("ams");
+		expect(decodeHms({ ...entry, attr: 0x7f000100 }).component).toBe("unknown");
+		expect(decodeHms(entry).url).toBe(
+			"https://e.bambulab.com/index.php?e=0700010000010001&s=device_hms&lang=en",
+		);
+		expect(decodeHms(entry, models.P1S).url).toContain("&d=01P&");
 	});
 
 	it("formats and describes print errors", () => {
