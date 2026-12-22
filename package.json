@@ -1,6 +1,6 @@
 {
 	"name": "bambu-js",
-	"version": "4.0.0",
+	"version": "4.1.0",
 	"description": "Talk to Bambu Lab 3D printers over your local network: live status, print control, file transfer, camera, and discovery.",
 	"keywords": [
 		"bambu",
