@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.1.0](https://github.com/AndrewLemons/bambu-js/compare/v4.0.0...v4.1.0) (2026-12-22)
+
+
+### Features
+
+* add the status fields, controls, and models ha-bambulab supports ([#29](https://github.com/AndrewLemons/bambu-js/issues/29)) ([266ab4f](https://github.com/AndrewLemons/bambu-js/commit/266ab4fc62dbb98e1af9a0ba50a112887b74c14a))
+
+
+### Bug Fixes
+
+* **hms:** update the HMS message catalog ([#28](https://github.com/AndrewLemons/bambu-js/issues/28)) ([c0e1ca2](https://github.com/AndrewLemons/bambu-js/commit/c0e1ca2bbf9b793d0daa1df726c0d38ebcb3ec3e))
+
 ## [4.0.0](https://github.com/AndrewLemons/bambu-js/compare/v3.0.1...v4.0.0) (2026-12-18)
 
 
