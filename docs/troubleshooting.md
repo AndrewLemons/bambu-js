@@ -9,6 +9,7 @@ Every error bambu-js throws is a `BambuError`, or a subclass of it, with a `code
 | Code                    | Usual cause                                                   | What to try                                                                                                                                              |
 | ----------------------- | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `INVALID_ARGUMENT`      | A required option is missing or out of range                  | The message says which one                                                                                                                               |
+| `NOT_SUPPORTED`         | This model or firmware doesn't have the feature               | `printer.model` and `status.settings` show what it has                                                                                                   |
 | `UNKNOWN_MODEL`         | The model can't be told from the serial number                | Pass `model`. The message lists valid values                                                                                                             |
 | `CONNECTION_FAILED`     | The printer isn't reachable                                   | Check the IP, that the printer is on, and that your computer is on the same network                                                                      |
 | `AUTHENTICATION_FAILED` | Wrong access code                                             | Re-read it from the printer. It changes when you toggle LAN mode, and sometimes after firmware updates. Use `setAccessCode()` to update a running client |
@@ -29,7 +30,7 @@ Subclasses let you catch groups of errors: `ConnectionError`, `TimeoutError`, `C
 
 Status works, but `pause()`, `print()`, or `sendGcode()` have no effect. The printer accepts the message but ignores it, so there's no error.
 
-The cause is almost always the authorization check in firmware from 2025 onward. Turn on **LAN Only Mode**, then **Developer Mode**, on the printer. Cloud-mode printers on that firmware don't accept commands from third-party software at all.
+The cause is almost always the authorization check in firmware from 2025 onward. Check `status.developerMode`: if it's `false`, turn on **LAN Only Mode**, then **Developer Mode**, on the printer. Cloud-mode printers on that firmware don't accept commands from third-party software at all.
 
 If Developer Mode is already on, check that the command makes sense in the printer's current state. You can't pause an idle printer or start a print while another is running. Using `request()` instead of `publish()` sometimes surfaces the printer's reason, when the firmware sends one.
 

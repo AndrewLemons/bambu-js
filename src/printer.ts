@@ -1,13 +1,19 @@
+import { isUtf8 } from "node:buffer";
 import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { basename } from "node:path";
+import { basename, posix } from "node:path";
 import mqtt from "mqtt";
 import { CameraClient, type CameraClientOptions } from "./camera";
 import type {
+	AmsControlAction,
+	CalibrationSteps,
 	Command,
+	DryingOptions,
 	FanName,
 	FlashOptions,
+	Move,
 	PrintOptions,
+	SettingsUpdate,
 	TrayFilament,
 } from "./commands";
 import * as commands from "./commands";
@@ -23,12 +29,15 @@ import {
 	type TransferOptions,
 	type UploadSource,
 } from "./files";
+import type { HmsAlert } from "./hms";
 import {
 	type LightNode,
 	type ModelInfo,
 	type PrinterModel,
 	resolveModel,
 } from "./models";
+import { type ProjectPlate, readProject } from "./project";
+import type { AmsUnitStatus, TrayStatus } from "./state/ams";
 import { isStatusReport, mergeReport } from "./state/merge";
 import type {
 	PrintReport,
@@ -36,12 +45,17 @@ import type {
 	ReportMessage,
 } from "./state/report";
 import {
+	type AirDuctMode,
+	type AirPurifierGear,
+	type CameraName,
 	type LightMode,
 	type PrinterStatus,
 	type PrintState,
 	parseStatus,
 	type SpeedLevel,
 } from "./state/status";
+import { isExternal, type TrayLocation, trayLocation } from "./state/trays";
+import { flag } from "./state/values";
 
 /** Options for {@link BambuPrinter}. */
 export interface BambuPrinterOptions {
@@ -52,8 +66,8 @@ export interface BambuPrinterOptions {
 	/** LAN access code, shown under Settings › Network (or WLAN) on the printer. */
 	accessCode: string;
 	/**
-	 * Printer model. Optional for models whose serial-number prefix is known
-	 * (A1, A1 mini, P1P, P1S, X1C, X1E, H2D); required for the rest.
+	 * Printer model. Optional: it's read from the serial number. Pass it if the
+	 * serial's prefix isn't one the library knows.
 	 */
 	model?: PrinterModel;
 	/** Milliseconds to wait for the connection and first status. Defaults to 10 000. */
@@ -95,6 +109,13 @@ export interface PrinterEvents {
 	status: [status: PrinterStatus, previous: PrinterStatus];
 	/** {@link PrinterStatus.state} changed, e.g. from `printing` to `finished`. */
 	stateChange: [state: PrintState, previous: PrintState];
+	/**
+	 * A new HMS alert appeared. Alerts that were already active when you
+	 * connected don't fire this; find those in {@link PrinterStatus.hms}.
+	 */
+	alert: [alert: HmsAlert];
+	/** The printer reported a new print error. */
+	printError: [error: NonNullable<PrinterStatus["printError"]>];
 	/** Every message from the printer, before any processing. */
 	report: [message: ReportMessage];
 	/**
@@ -111,10 +132,38 @@ export interface WaitOptions {
 	signal?: AbortSignal;
 }
 
+/** The plate being printed; see {@link BambuPrinter.getCurrentPlate}. */
+export interface CurrentPlate {
+	/** Path of the 3MF file on the printer. */
+	file: string;
+	plate: ProjectPlate;
+}
+
+/** Folders jobs from the slicer and from Bambu Cloud end up in. */
+const PROJECT_FOLDERS = ["/cache", "/"];
+
+/** Below this, filament is too stiff to push through the nozzle. */
+const MIN_EXTRUDE_TEMPERATURE = 170;
+
 const NOT_CONNECTED = "Not connected to the printer. Call connect() first.";
 
 /** Signals that setAccessCode() restarted a connection attempt. */
 const SUPERSEDED = Symbol("superseded");
+
+function notSupported(message: string): BambuError {
+	return new BambuError("NOT_SUPPORTED", message);
+}
+
+/** The middle of a filament's recommended nozzle temperature range. */
+function midpoint(tray: TrayStatus | undefined): number | undefined {
+	const range = tray?.nozzleTemperature;
+	return range ? Math.round((range.min + range.max) / 2) : undefined;
+}
+
+/** A job's file name without its folder and extension. */
+function jobName(file: string): string {
+	return posix.basename(file).replace(/(\.gcode)?\.3mf$/i, "");
+}
 
 function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
@@ -522,6 +571,15 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 		await this.publish(
 			commands.printFile(this.model, {
 				...options,
+				...(options.amsMapping
+					? {
+							amsMapping: options.amsMapping.map((tray) =>
+								typeof tray === "number" && tray < 0
+									? tray
+									: this.#locate(tray),
+							),
+						}
+					: {}),
 				...(useAms === undefined ? {} : { useAms }),
 			}),
 		);
@@ -555,6 +613,54 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 		await this.print({ ...printOptions, file });
 	}
 
+	/**
+	 * Downloads the 3MF file of the current (or last) job and reads the plate
+	 * being printed: the filament it needs, the objects on it with the ids
+	 * {@link skipObjects} takes, and its preview image.
+	 *
+	 * Returns `null` if the file isn't on the printer's SD card or USB drive.
+	 * Some models keep jobs in internal storage, which can't be read. The
+	 * whole file is downloaded, so call this once per print.
+	 */
+	async getCurrentPlate(): Promise<CurrentPlate | null> {
+		const { job } = this.status;
+		const names = new Set<string>();
+		const folders = new Set(PROJECT_FOLDERS);
+		if (job.name) names.add(jobName(job.name));
+		if (job.file && /\.3mf$/i.test(job.file)) {
+			names.add(jobName(job.file));
+			const path = job.file.replace(/^\/(sdcard|media\/usb0)\//, "/");
+			folders.add(posix.dirname(posix.join("/", path)));
+		}
+		if (names.size === 0) return null;
+
+		for (const folder of folders) {
+			const entries = await this.files.list(folder).catch((error: unknown) => {
+				if (error instanceof BambuError && error.code === "FILE_NOT_FOUND") {
+					return [];
+				}
+				throw error;
+			});
+			const [match] = entries
+				.filter(
+					(entry) =>
+						entry.type === "file" &&
+						/\.3mf$/i.test(entry.name) &&
+						names.has(jobName(entry.name)),
+				)
+				.sort((a, b) => Number(b.modifiedAt ?? 0) - Number(a.modifiedAt ?? 0));
+			if (!match) continue;
+			const { plates } = await readProject(
+				await this.files.download(match.path),
+			);
+			const plate =
+				plates.find((p) => p.index === job.plate) ??
+				(plates.length === 1 ? plates[0] : undefined);
+			if (plate) return { file: match.path, plate };
+		}
+		return null;
+	}
+
 	/** Sets the speed preset. */
 	async setSpeed(level: SpeedLevel): Promise<void> {
 		await this.publish(commands.setSpeed(level));
@@ -586,14 +692,49 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 		await this.publish(commands.gcode(lines));
 	}
 
-	/** Sets the nozzle target temperature in °C. */
-	async setNozzleTemperature(celsius: number): Promise<void> {
-		await this.publish(commands.setNozzleTemperature(celsius));
+	/**
+	 * Sets the nozzle target temperature in °C. On dual-nozzle printers, pass
+	 * `nozzle` (as in {@link NozzleStatus.id}) to heat one that isn't active.
+	 */
+	async setNozzleTemperature(
+		celsius: number,
+		options: { nozzle?: number } = {},
+	): Promise<void> {
+		await this.publish(
+			commands.setNozzleTemperature(celsius, this.#nozzle(options.nozzle)),
+		);
 	}
 
 	/** Sets the bed target temperature in °C. */
 	async setBedTemperature(celsius: number): Promise<void> {
 		await this.publish(commands.setBedTemperature(celsius));
+	}
+
+	/**
+	 * Sets the chamber target temperature in °C. Pass 0 to turn the heater off.
+	 *
+	 * @throws {BambuError} `NOT_SUPPORTED` on models without a chamber heater.
+	 */
+	async setChamberTemperature(celsius: number): Promise<void> {
+		await this.publish(commands.setChamberTemperature(this.model, celsius));
+	}
+
+	/**
+	 * Sets where the airflow goes. {@link AirDuctStatus.availableModes} lists
+	 * what this printer accepts.
+	 */
+	async setAirDuct(mode: AirDuctMode): Promise<void> {
+		if (!this.model.airDuct) {
+			throw notSupported(
+				`The ${this.model.name} doesn't have switchable airflow.`,
+			);
+		}
+		await this.publish(commands.setAirDuct(mode));
+	}
+
+	/** Sets the speed of an attached Bambu Lab air purifier. */
+	async setAirPurifier(gear: AirPurifierGear): Promise<void> {
+		await this.publish(commands.setAirPurifier(gear));
 	}
 
 	/** Sets a fan's speed in percent. */
@@ -606,32 +747,365 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 		await this.publish(commands.home());
 	}
 
+	/**
+	 * Moves the axes by a distance in millimetres. Home the printer first:
+	 * without that it can't tell where the limits are.
+	 *
+	 * @example
+	 * ```ts
+	 * await printer.move({ x: 10, z: 5 });
+	 * ```
+	 */
+	async move(distance: Move): Promise<void> {
+		await this.publish(commands.move(distance));
+	}
+
+	/**
+	 * Pushes filament out of the nozzle, or pulls it back if `millimetres` is
+	 * negative.
+	 *
+	 * @throws {BambuError} If the nozzle is below 170 °C.
+	 */
+	async extrude(
+		millimetres: number,
+		options: { nozzle?: number } = {},
+	): Promise<void> {
+		const id = this.#nozzle(options.nozzle);
+		const nozzle = this.status.nozzles.find((n) =>
+			id === undefined ? n.active : n.id === id,
+		);
+		const current = nozzle?.temperature.current ?? null;
+		if (current !== null && current < MIN_EXTRUDE_TEMPERATURE) {
+			throw new BambuError(
+				"INVALID_ARGUMENT",
+				`The nozzle is at ${Math.round(current)} °C. Heat it to at least ${MIN_EXTRUDE_TEMPERATURE} °C first.`,
+			);
+		}
+		await this.publish(commands.extrude(millimetres, id));
+	}
+
+	/**
+	 * Runs the printer's calibration, the same as from its touchscreen. Make
+	 * sure the build plate is on and empty.
+	 */
+	async calibrate(steps: CalibrationSteps): Promise<void> {
+		await this.publish(commands.calibrate(steps));
+	}
+
+	/**
+	 * Changes settings from the printer's own menus. Read them from
+	 * {@link PrinterStatus.settings}.
+	 *
+	 * @example
+	 * ```ts
+	 * await printer.updateSettings({ promptSound: false, autoRefill: true });
+	 * ```
+	 *
+	 * @throws {BambuError} `NOT_SUPPORTED` if this printer doesn't have one of
+	 *   the settings. Nothing is changed in that case.
+	 */
+	async updateSettings(changes: SettingsUpdate): Promise<void> {
+		const { settings } = this.status;
+		for (const key of Object.keys(changes) as (keyof SettingsUpdate)[]) {
+			if (changes[key] !== undefined && settings[key] === null) {
+				throw notSupported(
+					`This printer doesn't report a "${key}" setting, so it can't be changed.`,
+				);
+			}
+		}
+		for (const command of commands.updateSettings(
+			this.model,
+			changes,
+			settings,
+		)) {
+			await this.publish(command);
+		}
+	}
+
+	/** Sounds or silences the buzzer on H2 series printers. */
+	async setBuzzer(mode: "silent" | "alarm" | "beeping"): Promise<void> {
+		await this.publish(commands.setBuzzer(mode));
+	}
+
+	/** Dismisses the current print error. Does nothing if there isn't one. */
+	async clearPrintError(): Promise<void> {
+		const { print_error, subtask_id } = this.#raw;
+		if (!print_error) return;
+		await this.publish(commands.clearPrintError(print_error, subtask_id));
+	}
+
+	/** Turns recording video of prints on or off. */
+	async setRecording(enabled: boolean): Promise<void> {
+		await this.publish(commands.setRecording(enabled));
+	}
+
+	/** Turns timelapses on or off for the current print. */
+	async setTimelapse(enabled: boolean): Promise<void> {
+		await this.publish(commands.setTimelapse(enabled));
+	}
+
+	/** Sets the camera resolution, e.g. `"720p"` or `"1080p"`. */
+	async setCameraResolution(resolution: string): Promise<void> {
+		await this.publish(commands.setCameraResolution(resolution));
+	}
+
+	/**
+	 * Picks the camera the live view shows. `status.camera.available` lists
+	 * what this printer has.
+	 */
+	async switchCamera(camera: CameraName): Promise<void> {
+		if (!this.status.camera.available.includes(camera)) {
+			throw notSupported(`This printer doesn't report a "${camera}" camera.`);
+		}
+		await this.publish(commands.switchCamera(camera));
+	}
+
+	/**
+	 * Moves the hotend rack while the printer isn't printing. On the H2C, `a`
+	 * and `b` raise either row; other models move the rack `up` or `down`.
+	 */
+	async moveHotendRack(
+		position: "up" | "down" | "a" | "b" | "center",
+	): Promise<void> {
+		if (this.model.rackSlots === 0) {
+			throw notSupported(`The ${this.model.name} doesn't have a hotend rack.`);
+		}
+		const { state } = this.status;
+		if (state === "printing" || state === "preparing" || state === "paused") {
+			throw new BambuError(
+				"INVALID_ARGUMENT",
+				"The hotend rack can't be moved during a print.",
+			);
+		}
+		await this.publish(commands.moveHotendRack(position));
+	}
+
 	/** Skips objects in the running print by their slicer ids. */
 	async skipObjects(ids: readonly number[]): Promise<void> {
 		await this.publish(commands.skipObjects(ids));
 	}
 
-	/** Loads filament from a tray; see {@link TrayStatus.id} for tray ids. */
-	async loadFilament(trayId: number): Promise<void> {
-		await this.publish(commands.loadFilament(trayId));
+	/**
+	 * Loads filament from a tray.
+	 *
+	 * @param tray - Tray id ({@link TrayStatus.id}), or its unit and slot.
+	 * @param options - `temperature` is the nozzle temperature to load at.
+	 *   Defaults to the middle of the filament's recommended range.
+	 */
+	async loadFilament(
+		tray: number | TrayLocation,
+		options: { temperature?: number } = {},
+	): Promise<void> {
+		const location = this.#locate(tray);
+		const target =
+			options.temperature ?? midpoint(this.#findTray(location)) ?? 220;
+		const loaded = this.#trayById(this.status.ams.activeTray);
+		await this.publish(
+			commands.loadFilament(location, {
+				current: midpoint(loaded) ?? target,
+				target,
+			}),
+		);
 	}
 
-	/** Unloads the filament in the nozzle. */
-	async unloadFilament(): Promise<void> {
-		await this.publish(commands.unloadFilament());
+	/**
+	 * Unloads the filament in the nozzle. On dual-nozzle printers, pass
+	 * `nozzle` to unload one that isn't active.
+	 */
+	async unloadFilament(options: { nozzle?: number } = {}): Promise<void> {
+		const nozzle = this.#nozzle(options.nozzle);
+		const { ams, nozzles } = this.status;
+		const id =
+			nozzle === undefined
+				? ams.activeTray
+				: (nozzles.find((n) => n.id === nozzle)?.tray ?? null);
+		const temperature = midpoint(this.#trayById(id)) ?? 220;
+		await this.publish(
+			commands.unloadFilament(id === null ? 255 : this.#locate(id).unit, {
+				current: temperature,
+				target: temperature,
+			}),
+		);
+	}
+
+	/**
+	 * Answers the printer when a filament change needs you: `resume` tries
+	 * again, `done` confirms that filament came out of the nozzle, and
+	 * `abort` gives up.
+	 */
+	async amsControl(action: AmsControlAction): Promise<void> {
+		await this.publish(commands.amsControl(action));
+	}
+
+	/** Reads the RFID tag of the spool in an AMS tray again. */
+	async readTrayTag(tray: number | TrayLocation): Promise<void> {
+		await this.publish(commands.readTrayTag(this.#locate(tray)));
+	}
+
+	/**
+	 * Dries the filament in an AMS 2 Pro, AMS HT, or a built-in AMS.
+	 *
+	 * @param unit - AMS unit id ({@link AmsUnitStatus.id}).
+	 * @param options - Temperature in °C and time in hours. They default to
+	 *   what suits every spool in the unit, if the spools say.
+	 *
+	 * @example
+	 * ```ts
+	 * await printer.startDrying(128, { temperature: 65, hours: 8 });
+	 * ```
+	 *
+	 * @throws {BambuError} `NOT_SUPPORTED` if the unit can't dry, or the
+	 *   printer's firmware only allows starting it from the touchscreen.
+	 */
+	async startDrying(
+		unit: number,
+		options: Partial<DryingOptions> = {},
+	): Promise<void> {
+		const ams = this.#dryer(unit);
+		const max = ams.type === "ams_2_pro" ? 65 : 85;
+		const spools = ams.trays.flatMap((tray) => tray.drying ?? []);
+		const temperature =
+			options.temperature ??
+			(spools.length > 0
+				? Math.min(max, ...spools.map((spool) => spool.temperature))
+				: undefined);
+		const hours =
+			options.hours ??
+			(spools.length > 0
+				? Math.min(24, Math.max(...spools.map((spool) => spool.hours)))
+				: undefined);
+		if (temperature === undefined || hours === undefined) {
+			throw new BambuError(
+				"INVALID_ARGUMENT",
+				"Pass `temperature` and `hours`: the spools in this AMS don't say how to dry them.",
+			);
+		}
+		if (temperature > max) {
+			throw new BambuError(
+				"INVALID_ARGUMENT",
+				`This AMS dries at up to ${max} °C; got ${temperature}.`,
+			);
+		}
+		await this.publish(
+			commands.startDrying(unit, { ...options, temperature, hours }),
+		);
+	}
+
+	/** Stops drying. */
+	async stopDrying(unit: number): Promise<void> {
+		this.#dryer(unit);
+		await this.publish(commands.stopDrying(unit));
 	}
 
 	/**
 	 * Tells the printer what filament is in a tray. Waits for the printer to
 	 * accept it.
 	 *
+	 * @param tray - Tray id ({@link TrayStatus.id}), its unit and slot, or
+	 *   `"external"` for the spool holder.
+	 *
 	 * @throws {CommandError} If the printer refuses, e.g. while printing.
 	 */
 	async setTrayFilament(
-		tray: Parameters<typeof commands.setTrayFilament>[0],
+		tray: number | Parameters<typeof commands.setTrayFilament>[0],
 		filament: TrayFilament,
 	): Promise<void> {
-		await this.request(commands.setTrayFilament(tray, filament));
+		let location: TrayLocation;
+		if (tray === "external") location = { unit: 255, slot: 0 };
+		else if (typeof tray === "object" && "external" in tray) {
+			location = { unit: tray.external, slot: 0 };
+		} else location = this.#locate(tray);
+
+		const command = commands.setTrayFilament(location, filament);
+		await this.request(command);
+		const { nozzles, ams } = this.status;
+		const feeds = ams.units.find((unit) => unit.id === location.unit)?.nozzle;
+		const nozzle =
+			nozzles.find((n) => n.id === feeds) ?? nozzles.find((n) => n.active);
+		await this.publish(
+			commands.resetPressureAdvance(
+				location,
+				String(command.print?.tray_info_idx),
+				nozzle?.diameter ?? undefined,
+			),
+		);
+	}
+
+	/** Checks a nozzle id. Single-nozzle printers don't take one in commands. */
+	#nozzle(id: number | undefined): number | undefined {
+		if (id === undefined) return undefined;
+		if (!Number.isInteger(id) || id < 0 || id >= this.model.nozzles) {
+			throw new BambuError(
+				"INVALID_ARGUMENT",
+				`The ${this.model.name} doesn't have a nozzle ${id}.`,
+			);
+		}
+		return this.model.nozzles > 1 ? id : undefined;
+	}
+
+	/** Finds the unit and slot behind a tray id. */
+	#locate(tray: number | TrayLocation): TrayLocation {
+		if (typeof tray !== "number") return tray;
+		if (!Number.isInteger(tray) || tray < 0 || tray > 255) {
+			throw new BambuError(
+				"INVALID_ARGUMENT",
+				`Tray ids are whole numbers from 0 to 255; got ${tray}.`,
+			);
+		}
+		// Single-nozzle printers report their only external spool as 254 on
+		// older firmware, but commands always call it 255.
+		if (
+			tray === 254 &&
+			this.model.nozzles === 1 &&
+			this.model.rackSlots === 0
+		) {
+			return { unit: 255, slot: 0 };
+		}
+		// The printer's own report knows best which unit a tray belongs to.
+		for (const unit of this.status.ams.units) {
+			const match = unit.trays.find((t) => t.id === tray);
+			if (match) return { unit: unit.id, slot: match.slot };
+		}
+		return trayLocation(tray);
+	}
+
+	#findTray({ unit, slot }: TrayLocation): TrayStatus | undefined {
+		const { units, external } = this.status.ams;
+		if (isExternal(unit)) {
+			return (
+				external.find((tray) => tray.id === unit) ??
+				(external.length === 1 ? external[0] : undefined)
+			);
+		}
+		return units
+			.find((u) => u.id === unit)
+			?.trays.find((tray) => tray.slot === slot);
+	}
+
+	#trayById(id: number | null): TrayStatus | undefined {
+		return id === null ? undefined : this.#findTray(this.#locate(id));
+	}
+
+	/** Finds an AMS unit, making sure it can dry and be told to. */
+	#dryer(id: number): AmsUnitStatus {
+		const unit = this.status.ams.units.find((u) => u.id === id);
+		if (!unit) {
+			throw new BambuError(
+				"INVALID_ARGUMENT",
+				`The printer doesn't report an AMS unit ${id}.`,
+			);
+		}
+		if (!unit.drying) {
+			throw notSupported(`AMS unit ${id} can't dry filament.`);
+		}
+		// These accept the command but ignore it, unless the firmware lists it.
+		const gated: readonly string[] = ["A1", "A1_MINI", "P1P", "P1S"];
+		if (gated.includes(this.model.id) && !flag(this.#raw.fun2, 5)) {
+			throw notSupported(
+				"This printer's firmware only allows drying to be started and stopped on its touchscreen.",
+			);
+		}
+		return unit;
 	}
 
 	async #open(generation: number): Promise<void> {
@@ -803,7 +1277,9 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 	#handleMessage(payload: Buffer): void {
 		let message: ReportMessage;
 		try {
-			message = JSON.parse(payload.toString("utf8")) as ReportMessage;
+			// Some firmware sends file names in Latin-1.
+			const text = payload.toString(isUtf8(payload) ? "utf8" : "latin1");
+			message = JSON.parse(text) as ReportMessage;
 		} catch (error) {
 			this.#emitError(
 				new BambuError(
@@ -822,6 +1298,7 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 		const print = message.print;
 		if (print && typeof print === "object" && isStatusReport(print)) {
 			const previous = this.status;
+			const isFirst = previous.gcodeState === null;
 			this.#raw = mergeReport(this.#raw, print);
 			this.#status = undefined;
 			const status = this.status;
@@ -829,6 +1306,15 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 			this.#emit("status", status, previous);
 			if (status.state !== previous.state) {
 				this.#emit("stateChange", status.state, previous.state);
+			}
+			if (isFirst) return;
+			const known = new Set(previous.hms.map((alert) => alert.code));
+			for (const alert of status.hms) {
+				if (!known.has(alert.code)) this.#emit("alert", alert);
+			}
+			const { printError } = status;
+			if (printError && printError.code !== previous.printError?.code) {
+				this.#emit("printError", printError);
 			}
 		}
 	}

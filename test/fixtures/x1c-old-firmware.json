@@ -1,0 +1,161 @@
+{
+	"gcode_state": "RUNNING",
+	"mc_percent": 22,
+	"mc_remaining_time": 163,
+	"layer_num": 2,
+	"total_layer_num": 37,
+	"stg_cur": 0,
+	"stg": [2, 14, 13],
+	"print_type": "cloud",
+	"print_error": 0,
+	"gcode_file": "/data/Metadata/plate_2.gcode",
+	"task_id": "100000001",
+	"s_obj": [],
+	"nozzle_temper": 219,
+	"nozzle_target_temper": 220,
+	"bed_temper": 60,
+	"bed_target_temper": 60,
+	"chamber_temper": 36,
+	"nozzle_diameter": "0.4",
+	"nozzle_type": "hardened_steel",
+	"cooling_fan_speed": "15",
+	"big_fan1_speed": "10",
+	"big_fan2_speed": "2",
+	"heatbreak_fan_speed": "13",
+	"spd_lvl": 2,
+	"spd_mag": 100,
+	"wifi_signal": "-46dBm",
+	"sdcard": true,
+	"home_flag": 14798271,
+	"hw_switch_state": 1,
+	"ams_status": 768,
+	"ams": {
+		"ams": [
+			{
+				"humidity": "3",
+				"id": "128",
+				"temp": "29.6",
+				"tray": [
+					{
+						"bed_temp": "35",
+						"bed_temp_type": "1",
+						"cols": ["F7D959FF"],
+						"drying_temp": "55",
+						"drying_time": "8",
+						"id": "0",
+						"nozzle_temp_max": "230",
+						"nozzle_temp_min": "190",
+						"remain": 65,
+						"tag_uid": "0000000000000001",
+						"tray_color": "F7D959FF",
+						"tray_diameter": "1.75",
+						"tray_id_name": "A01-Y2",
+						"tray_info_idx": "GFA01",
+						"tray_sub_brands": "PLA Matte",
+						"tray_type": "PLA",
+						"tray_uuid": "00000000000000000000000000000002",
+						"tray_weight": "1000"
+					}
+				]
+			}
+		],
+		"ams_exist_bits": "1",
+		"insert_flag": true,
+		"power_on_flag": false,
+		"tray_exist_bits": "f",
+		"tray_is_bbl_bits": "f",
+		"tray_now": "128",
+		"tray_pre": "128",
+		"tray_read_done_bits": "f",
+		"tray_reading_bits": "0",
+		"tray_tar": "128"
+	},
+	"vt_tray": {
+		"bed_temp": "0",
+		"bed_temp_type": "0",
+		"cols": ["FFFFFFFF"],
+		"drying_temp": "0",
+		"drying_time": "0",
+		"id": "254",
+		"nozzle_temp_max": "240",
+		"nozzle_temp_min": "190",
+		"remain": 0,
+		"tag_uid": "0000000000000000",
+		"tray_color": "FFFFFFFF",
+		"tray_diameter": "0.00",
+		"tray_id_name": "",
+		"tray_info_idx": "GFL99",
+		"tray_sub_brands": "",
+		"tray_type": "PLA",
+		"tray_uuid": "00000000000000000000000000000000",
+		"tray_weight": "0"
+	},
+	"hms": [
+		{
+			"attr": 201327360,
+			"code": 196615
+		}
+	],
+	"lights_report": [
+		{
+			"mode": "on",
+			"node": "chamber_light"
+		},
+		{
+			"mode": "flashing",
+			"node": "work_light"
+		}
+	],
+	"ipcam": {
+		"ipcam_dev": "1",
+		"ipcam_record": "enable",
+		"resolution": "1080p",
+		"rtsp_url": "rtsps://192.168.1.50:322/streaming/live/1",
+		"timelapse": "disable"
+	},
+	"upgrade_state": {
+		"ahb_new_version_number": "",
+		"ams_new_version_number": "",
+		"consistency_request": false,
+		"dis_state": 0,
+		"ext_new_version_number": "",
+		"force_upgrade": false,
+		"lower_limit": "00.00.00.00",
+		"module": "",
+		"new_version_state": 2,
+		"ota_new_version_number": "01.06.06.58",
+		"progress": "0",
+		"sequence_id": 0,
+		"status": "IDLE"
+	},
+	"net": {
+		"conf": 16,
+		"info": [
+			{
+				"ip": 838969536
+			},
+			{
+				"ip": 0
+			}
+		]
+	},
+	"xcam": {
+		"allow_skip_parts": false,
+		"buildplate_marker_detector": false,
+		"first_layer_inspector": true,
+		"halt_print_sensitivity": "medium",
+		"print_halt": true,
+		"printing_monitor": true,
+		"spaghetti_detector": true
+	},
+	"device": {
+		"nozzle": {
+			"0": {
+				"info": 136,
+				"temp": 14418139
+			},
+			"info": 7
+		}
+	},
+	"ctt": 0
+}

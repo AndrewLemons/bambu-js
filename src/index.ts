@@ -16,11 +16,17 @@ export type {
 } from "./camera";
 export { CameraClient } from "./camera";
 export type {
+	AmsControlAction,
 	BedType,
+	CalibrationSteps,
 	Command,
+	DryingOptions,
 	FanName,
+	FilamentChangeTemperatures,
 	FlashOptions,
+	Move,
 	PrintOptions,
+	SettingsUpdate,
 	TrayFilament,
 } from "./commands";
 export * as commands from "./commands";
@@ -35,6 +41,7 @@ export {
 	FileTransferError,
 	TimeoutError,
 } from "./errors";
+export { filamentColorName, filamentName } from "./filaments";
 export type {
 	FileClientOptions,
 	FileEntry,
@@ -43,7 +50,7 @@ export type {
 	UploadSource,
 } from "./files";
 export { FileClient } from "./files";
-export type { HmsAlert, HmsSeverity } from "./hms";
+export type { HmsAlert, HmsComponent, HmsSeverity } from "./hms";
 export {
 	decodeHms,
 	describeHms,
@@ -68,26 +75,60 @@ export {
 } from "./models";
 export type {
 	BambuPrinterOptions,
+	CurrentPlate,
 	PrinterEvents,
 	WaitOptions,
 } from "./printer";
 export { BambuPrinter } from "./printer";
-export { isStatusReport, mergeReport } from "./state/merge";
-export type * from "./state/report";
-export { STAGE_NAMES, stageName } from "./state/stages";
 export type {
+	Project,
+	ProjectFilament,
+	ProjectObject,
+	ProjectPlate,
+} from "./project";
+export { readProject } from "./project";
+export type {
+	AmsActivity,
 	AmsStatus,
 	AmsType,
 	AmsUnitStatus,
+	AmsZoneStatus,
+	DryingBlocker,
+	DryingStatus,
+	TrayStatus,
+} from "./state/ams";
+export { isStatusReport, mergeReport } from "./state/merge";
+export type {
+	HotendRackStatus,
+	HotendStatus,
+	NozzleFlow,
+	NozzleStatus,
+	Temperature,
+} from "./state/nozzles";
+export type * from "./state/report";
+export type {
+	DetectorLevel,
+	DoorOpenAction,
+	PrinterSettings,
+} from "./state/settings";
+export { STAGE_NAMES, stageName } from "./state/stages";
+export type {
+	AirDuctMode,
+	AirDuctStatus,
+	AirPurifierGear,
+	AirPurifierStatus,
+	Attachment,
+	CameraName,
 	FanStatus,
+	FirmwareStatus,
 	JobStatus,
 	LightMode,
-	NozzleStatus,
 	PrinterStatus,
 	PrintState,
 	SpeedLevel,
 	StageStatus,
-	Temperature,
-	TrayStatus,
+	StorageStatus,
 } from "./state/status";
 export { parseStatus } from "./state/status";
+export type { TrayLocation } from "./state/trays";
+export { trayId, trayLocation } from "./state/trays";

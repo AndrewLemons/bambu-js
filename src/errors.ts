@@ -6,6 +6,8 @@
 export type BambuErrorCode =
 	/** A required option was missing or had the wrong shape. */
 	| "INVALID_ARGUMENT"
+	/** This printer, or its firmware, doesn't have the feature. */
+	| "NOT_SUPPORTED"
 	/** The printer model couldn't be determined, or isn't supported. */
 	| "UNKNOWN_MODEL"
 	/** The printer couldn't be reached (DNS, refused, reset, TLS failure). */

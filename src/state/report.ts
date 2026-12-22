@@ -13,6 +13,9 @@ export interface RawTray {
 	id?: string;
 	/** Remaining filament in percent, or -1 if unknown. */
 	remain?: number;
+	/** Remaining filament in grams, or -1 if unknown. */
+	remain_g?: number;
+	/** Pressure advance. */
 	k?: number;
 	n?: number;
 	cali_idx?: number;
@@ -45,9 +48,37 @@ export interface RawTray {
 	[key: string]: unknown;
 }
 
+/** The drying program an AMS is running. Fields are -1 when it isn't. */
+export interface RawDrySetting {
+	dry_filament?: string;
+	/** In °C. */
+	dry_temperature?: number;
+	/** In hours. */
+	dry_duration?: number;
+}
+
+/** One climate zone of the AMS built into the H3C and P3C. */
+export interface RawAmsZone {
+	zone_id?: number;
+	/** Slots in this zone, starting at 0. */
+	zone_slots?: number[];
+	humidity?: string;
+	humidity_raw?: string;
+	temp?: string;
+	info?: string;
+	dry_time?: number;
+	dry_setting?: RawDrySetting;
+	dry_sf_reason?: number[];
+	[key: string]: unknown;
+}
+
 /** One AMS unit. */
 export interface RawAmsUnit {
-	/** Unit id as a string. 0-3 are four-slot units; 128-135 are AMS HT units. */
+	/**
+	 * Unit id as a string. 0-3 are four-slot units, 16 is the A2L's AMS Lite,
+	 * 32 and 33 are the AMS built into the H3C and P3C, and 128-135 are AMS HT
+	 * units.
+	 */
 	id?: string;
 	/** Humidity level, `"1"` (wet) to `"5"` (dry). */
 	humidity?: string;
@@ -55,11 +86,16 @@ export interface RawAmsUnit {
 	humidity_raw?: string;
 	temp?: string;
 	/**
-	 * Packed hex word. Bits 0-3 are the AMS type, bits 8-11 the nozzle it
-	 * feeds (0 = right/main, 1 = left).
+	 * Packed hex word. Bits 0-3 are the AMS type, bits 4-7 the drying phase,
+	 * and bits 8-11 the nozzle it feeds (0 = right/main, 1 = left).
 	 */
 	info?: string;
+	/** Minutes of drying left. */
 	dry_time?: number;
+	dry_setting?: RawDrySetting;
+	/** Codes for what stops drying from starting now. */
+	dry_sf_reason?: number[];
+	zone_info?: RawAmsZone[];
 	tray?: RawTray[];
 	[key: string]: unknown;
 }
@@ -73,7 +109,10 @@ export interface RawAms {
 	tray_reading_bits?: string;
 	/** Target tray id as a string. */
 	tray_tar?: string;
-	/** Loaded tray id as a string; `"255"` means none. */
+	/**
+	 * Loaded tray id as a string; `"255"` means none. On dual-nozzle printers
+	 * it leaves out the unit, so use {@link RawExtruder.snow} there.
+	 */
 	tray_now?: string;
 	tray_pre?: string;
 	version?: number;
@@ -99,11 +138,13 @@ export interface RawExtruder {
 	 * high 16 bits the target.
 	 */
 	temp?: number;
+	/** Bit 1 is set while the extruder's sensor sees filament. */
 	info?: number;
 	stat?: number;
 	hnow?: number;
 	hpre?: number;
 	htar?: number;
+	/** Loaded tray as `(unit << 8) | slot`. A slot of 255 means none. */
 	snow?: number;
 	spre?: number;
 	star?: number;
@@ -111,12 +152,32 @@ export interface RawExtruder {
 }
 
 export interface RawNozzleInfo {
+	/** 0 and 1 are on the toolhead; 16 and up are in the hotend rack. */
 	id?: number;
 	diameter?: number;
-	/** Four-character code such as `"HS01"`: material letter, then flow letter. */
+	/**
+	 * Code such as `"HS01"`: `H` for hotend, a flow letter, then two digits
+	 * for the material.
+	 */
 	type?: string;
 	stat?: number;
 	wear?: number;
+	/** Highest rated temperature in °C. */
+	tm?: number;
+	sn?: string;
+	/** Filament last printed with it. */
+	fila_id?: string;
+	color_m?: string;
+	/** Slot in the hotend rack, starting at 0, on the H3C and P3C. */
+	addr_id?: number;
+	/** Packed temperatures, as in {@link RawExtruder.temp}. */
+	temp?: number;
+	/** Printing time in seconds. */
+	p_t?: number;
+	/** Number of swaps. */
+	c_t?: number;
+	/** Tray that feeds it, as in {@link RawExtruder.snow}. */
+	snow?: number;
 	[key: string]: unknown;
 }
 
@@ -134,6 +195,21 @@ export interface RawDevice {
 	ctc?: { info?: { temp?: number }; state?: number; [key: string]: unknown };
 	bed_temp?: number;
 	cham_temp?: number;
+	airduct?: {
+		modeCur?: number;
+		modeList?: { modeId: number; ctrl?: number[]; off?: number[] }[];
+		/** Fans by part id, with their speed in percent. */
+		parts?: { id: number; func?: number; state?: number }[];
+		[key: string]: unknown;
+	};
+	/** The hotend rack. */
+	holder?: { pos?: number; stat?: number; [key: string]: unknown } | null;
+	/** A laser or cutter attached to the toolhead. */
+	ext_tool?: { mount?: number; type?: string; [key: string]: unknown };
+	/** Air purifier. */
+	aps?: { gear?: number; pm?: number; rpm?: number; [key: string]: unknown };
+	/** Storage sizes in KB, as strings. */
+	storage?: { name: string; total?: string; used?: string }[];
 	[key: string]: unknown;
 }
 
@@ -164,7 +240,11 @@ export interface PrintReport {
 	total_layer_num?: number;
 	/** Current stage id; see {@link stageName}. */
 	stg_cur?: number;
+	/** Stages the job goes through. */
 	stg?: number[];
+	/** On newer firmware, `_id` replaces `stg_cur`. */
+	stage?: { _id?: number; [key: string]: unknown };
+	/** Where the job came from: `"cloud"`, `"local"`, `"system"`, or `"idle"`. */
 	print_type?: string;
 	print_error?: number;
 	subtask_name?: string;
@@ -178,7 +258,14 @@ export interface PrintReport {
 	queue_total?: number;
 	queue_est?: number;
 	queue_sts?: number;
-	s_obj?: unknown[];
+	/** Ids of skipped objects. */
+	s_obj?: number[];
+	/** Start time in seconds since 1970, as a string on some firmware. */
+	gcode_start_time?: string | number;
+	/** Plate number inside the 3MF. */
+	plate_idx?: number;
+	/** The tray for each slicer filament as `(unit << 8) | slot`; 65535 if unused. */
+	mapping?: number[];
 
 	nozzle_temper?: number;
 	nozzle_target_temper?: number;
@@ -204,8 +291,21 @@ export interface PrintReport {
 	wifi_signal?: string;
 	/** Whether storage (SD card or USB drive) is mounted. */
 	sdcard?: boolean;
+	/** Packed flags: homed axes, storage, and settings on older firmware. */
 	home_flag?: number;
+	/** Bit 0 is set while the extruder's sensor sees filament. */
 	hw_switch_state?: number;
+	/** Settings, as a packed hex word. */
+	cfg?: string;
+	/** Supported features, as packed hex words. */
+	fun?: string;
+	fun2?: string;
+	flag3?: number;
+	/** Storage and accessories, as a packed hex word. */
+	aux?: string;
+	/** Door and cover sensors, as a packed hex word. */
+	stat?: string;
+	/** What the AMS is doing in the high byte, and the step in the low byte. */
 	ams_status?: number;
 	ams_rfid_status?: number;
 	lifecycle?: string;
@@ -222,6 +322,9 @@ export interface PrintReport {
 		ipcam_record?: string;
 		timelapse?: string;
 		resolution?: string;
+		/** Camera ids: 4 is the main camera, 5 the birdseye camera. */
+		current_liveview?: number;
+		support_liveview_cams?: number[];
 		/** LAN RTSPS URL, or `"disable"` when LAN liveview is off. */
 		rtsp_url?: string;
 		[key: string]: unknown;
@@ -236,6 +339,10 @@ export interface PrintReport {
 		status?: string;
 		progress?: string;
 		message?: string;
+		/** 1 when an update is available, 2 when not. */
+		new_version_state?: number;
+		ota_new_version_number?: string;
+		new_ver_list?: { name?: string; cur_ver?: string; new_ver?: string }[];
 		[key: string]: unknown;
 	};
 	online?: { ahb?: boolean; rfid?: boolean; version?: number };

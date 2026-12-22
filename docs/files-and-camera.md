@@ -82,6 +82,19 @@ for await (const frame of printer.camera.frames({ fps: 5 })) {
 }
 ```
 
+### Settings
+
+```ts
+await printer.setCameraResolution("1080p");
+await printer.setRecording(true); // record video of prints
+await printer.setTimelapse(true); // for the current print
+await printer.switchCamera("birdseye"); // on models with several cameras
+```
+
+These go through the printer, so they need `connect()`. `status.camera` has the current values.
+
+### Stopping a stream
+
 Breaking out of the loop closes the connection. To stop it from elsewhere, pass an `AbortSignal`:
 
 ```ts
@@ -96,7 +109,7 @@ for await (const frame of printer.camera.frames({ signal: controller.signal })) 
 
 **A1, A1 mini, A2L, P1P, P1S** serve JPEG frames on port 6000. Nothing extra is needed. The frame rate is fixed by the printer, and `fps` is ignored. The first frame can be an old buffered one, so pass `{ skip: 1 }` to `snapshot()` when you need a current image.
 
-**X1, X1C, X1E, X2D, P2S, H2D, H2S, H2C** stream RTSP on port 322. bambu-js runs [ffmpeg](https://ffmpeg.org/download.html) to read it, so ffmpeg has to be on your PATH (or pass `camera: { ffmpegPath }`). "LAN Mode Liveview" must be switched on at the printer. If the printer has reported that it's off, `snapshot()` fails straight away with `LIVEVIEW_DISABLED` instead of waiting for ffmpeg. Each `frames()` call starts its own ffmpeg process, so share one stream among viewers rather than opening one per viewer.
+**X1, X1C, X1E, X2D, P2S, P3C, H2S, H2D, H2D Pro, H2C, H3C** stream RTSP on port 322. bambu-js runs [ffmpeg](https://ffmpeg.org/download.html) to read it, so ffmpeg has to be on your PATH (or pass `camera: { ffmpegPath }`). "LAN Mode Liveview" must be switched on at the printer. If the printer has reported that it's off, `snapshot()` fails straight away with `LIVEVIEW_DISABLED` instead of waiting for ffmpeg. Each `frames()` call starts its own ffmpeg process, so share one stream among viewers rather than opening one per viewer.
 
 Streaming the camera keeps a P1's CPU busy. A snapshot every few seconds is fine, but a stream left open for hours can slow the printer down.
 

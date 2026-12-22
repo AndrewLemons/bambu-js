@@ -1,0 +1,314 @@
+{
+	"gcode_state": "RUNNING",
+	"mc_percent": 64,
+	"mc_remaining_time": 62,
+	"layer_num": 170,
+	"total_layer_num": 305,
+	"stg_cur": 0,
+	"stg": [29, 2, 13, 11, 4, 8, 14, 3, 54, 1, 255, 51],
+	"print_type": "local",
+	"print_error": 0,
+	"gcode_file": "/data/Metadata/plate_1.gcode",
+	"task_id": "100000001",
+	"s_obj": [],
+	"plate_idx": 1,
+	"mapping": [3],
+	"nozzle_temper": 254,
+	"nozzle_target_temper": 255,
+	"bed_temper": 70,
+	"bed_target_temper": 70,
+	"nozzle_diameter": "0.4",
+	"nozzle_type": "HS01",
+	"cooling_fan_speed": "10",
+	"big_fan1_speed": "0",
+	"big_fan2_speed": "0",
+	"heatbreak_fan_speed": "15",
+	"spd_lvl": 2,
+	"spd_mag": 100,
+	"wifi_signal": "-68dBm",
+	"sdcard": true,
+	"home_flag": -1067100737,
+	"hw_switch_state": 3,
+	"cfg": "10017DAB9",
+	"fun": "60029FD1A3FF9CB7",
+	"fun2": "1",
+	"aux": "2801004",
+	"stat": "10002080F0",
+	"ams_status": 768,
+	"ams": {
+		"ams": [
+			{
+				"dry_time": 0,
+				"humidity": "5",
+				"humidity_raw": "16",
+				"id": "0",
+				"info": "1003",
+				"temp": "38.4",
+				"tray": [
+					{
+						"bed_temp": "35",
+						"bed_temp_type": "1",
+						"cols": ["FFFFFFFF"],
+						"drying_temp": "55",
+						"drying_time": "8",
+						"id": "0",
+						"nozzle_temp_max": "230",
+						"nozzle_temp_min": "190",
+						"remain": 41,
+						"state": 11,
+						"tag_uid": "0000000000000001",
+						"tray_color": "FFFFFFFF",
+						"tray_diameter": "1.75",
+						"tray_id_name": "A01-W2",
+						"tray_info_idx": "GFA01",
+						"tray_sub_brands": "PLA Matte",
+						"tray_type": "PLA",
+						"tray_uuid": "00000000000000000000000000000002",
+						"tray_weight": "1000"
+					},
+					{
+						"bed_temp": "0",
+						"bed_temp_type": "0",
+						"cols": ["000000FF"],
+						"drying_temp": "55",
+						"drying_time": "8",
+						"id": "1",
+						"nozzle_temp_max": "230",
+						"nozzle_temp_min": "190",
+						"remain": 39,
+						"state": 11,
+						"tag_uid": "0000000000000003",
+						"tray_color": "000000FF",
+						"tray_diameter": "1.75",
+						"tray_id_name": "A01-K1",
+						"tray_info_idx": "GFA01",
+						"tray_sub_brands": "PLA Matte",
+						"tray_type": "PLA",
+						"tray_uuid": "00000000000000000000000000000004",
+						"tray_weight": "1000"
+					},
+					{
+						"bed_temp": "0",
+						"bed_temp_type": "0",
+						"cols": ["000000FF"],
+						"drying_temp": "0",
+						"drying_time": "0",
+						"id": "2",
+						"nozzle_temp_max": "240",
+						"nozzle_temp_min": "190",
+						"remain": -1,
+						"state": 11,
+						"tag_uid": "0000000000000000",
+						"tray_color": "000000FF",
+						"tray_diameter": "1.75",
+						"tray_id_name": "",
+						"tray_info_idx": "GFL99",
+						"tray_sub_brands": "",
+						"tray_type": "PLA",
+						"tray_uuid": "00000000000000000000000000000000",
+						"tray_weight": "0"
+					},
+					{
+						"bed_temp": "0",
+						"bed_temp_type": "0",
+						"cols": ["FFFFFFFF"],
+						"drying_temp": "0",
+						"drying_time": "0",
+						"id": "3",
+						"nozzle_temp_max": "270",
+						"nozzle_temp_min": "220",
+						"remain": -1,
+						"state": 11,
+						"tag_uid": "0000000000000000",
+						"tray_color": "FFFFFFFF",
+						"tray_diameter": "1.75",
+						"tray_id_name": "",
+						"tray_info_idx": "GFG99",
+						"tray_sub_brands": "",
+						"tray_type": "PETG",
+						"tray_uuid": "00000000000000000000000000000000",
+						"tray_weight": "0"
+					}
+				]
+			}
+		],
+		"ams_exist_bits": "1",
+		"cali_stat": 0,
+		"insert_flag": true,
+		"power_on_flag": false,
+		"tray_exist_bits": "f",
+		"tray_is_bbl_bits": "f",
+		"tray_now": "3",
+		"tray_pre": "3",
+		"tray_read_done_bits": "f",
+		"tray_reading_bits": "0",
+		"tray_tar": "3",
+		"unbind_ams_stat": 0
+	},
+	"vir_slot": [
+		{
+			"bed_temp": "0",
+			"bed_temp_type": "0",
+			"cols": ["00000000"],
+			"drying_temp": "0",
+			"drying_time": "0",
+			"id": "255",
+			"nozzle_temp_max": "0",
+			"nozzle_temp_min": "0",
+			"remain": 0,
+			"tag_uid": "0000000000000000",
+			"tray_color": "00000000",
+			"tray_diameter": "1.75",
+			"tray_id_name": "",
+			"tray_info_idx": "",
+			"tray_sub_brands": "",
+			"tray_type": "",
+			"tray_uuid": "00000000000000000000000000000000",
+			"tray_weight": "0"
+		}
+	],
+	"hms": [],
+	"lights_report": [
+		{
+			"mode": "on",
+			"node": "chamber_light"
+		},
+		{
+			"mode": "flashing",
+			"node": "work_light"
+		}
+	],
+	"ipcam": {
+		"ipcam_dev": "1",
+		"ipcam_record": "enable",
+		"resolution": "1080p",
+		"rtsp_url": "disable",
+		"timelapse": "enable"
+	},
+	"upgrade_state": {
+		"ahb_new_version_number": "",
+		"ams_new_version_number": "",
+		"consistency_request": false,
+		"dis_state": 0,
+		"ext_new_version_number": "",
+		"force_upgrade": false,
+		"lower_limit": "00.00.00.00",
+		"module": "",
+		"new_version_state": 2,
+		"ota_new_version_number": "",
+		"progress": "0",
+		"sequence_id": 0,
+		"status": "IDLE"
+	},
+	"net": {
+		"conf": 16,
+		"info": [
+			{
+				"ip": 838969536
+			},
+			{
+				"ip": 0
+			}
+		]
+	},
+	"xcam": {
+		"allow_skip_parts": false,
+		"buildplate_marker_detector": true,
+		"cfg": 748983,
+		"first_layer_inspector": true,
+		"halt_print_sensitivity": "medium",
+		"print_halt": true,
+		"printing_monitor": true,
+		"spaghetti_detector": true
+	},
+	"device": {
+		"extruder": {
+			"info": [
+				{
+					"hnow": 0,
+					"hpre": 0,
+					"htar": 0,
+					"id": 0,
+					"info": 78,
+					"snow": 3,
+					"spre": 3,
+					"star": 3,
+					"stat": 197376,
+					"temp": 16711934
+				}
+			],
+			"state": 1
+		},
+		"nozzle": {
+			"exist": 1,
+			"info": [
+				{
+					"color_m": "00000000",
+					"diameter": 0.4,
+					"fila_id": "",
+					"id": 0,
+					"stat": 0,
+					"tm": 0,
+					"type": "HS01",
+					"wear": 0
+				}
+			],
+			"src_id": 0,
+			"state": 0,
+			"tar_id": 0
+		},
+		"bed": {
+			"info": {
+				"temp": 4587590
+			},
+			"state": 2
+		},
+		"ctc": {
+			"info": {
+				"temp": 47
+			},
+			"state": 0
+		},
+		"airduct": {
+			"modeCur": 0,
+			"modeFunc": 0,
+			"modeList": [
+				{
+					"ctrl": [16, 32, 160],
+					"modeId": 0,
+					"off": []
+				},
+				{
+					"ctrl": [16, 32],
+					"modeId": 1,
+					"off": [160]
+				}
+			],
+			"modeVisable": 7,
+			"parts": [
+				{
+					"func": 0,
+					"id": 16,
+					"state": 90
+				},
+				{
+					"func": 6,
+					"id": 32,
+					"state": 0
+				}
+			],
+			"subFunc": 0,
+			"subMode": 0,
+			"subVisable": 7
+		},
+		"holder": null,
+		"ext_tool": {
+			"calib": 2,
+			"low_prec": true,
+			"mount": 0,
+			"mount_3d": 0,
+			"th_temp": 0,
+			"type": ""
+		}
+	}
+}

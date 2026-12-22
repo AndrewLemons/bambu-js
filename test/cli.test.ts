@@ -68,7 +68,7 @@ describe("CLI", () => {
 		expect(result.code).toBe(0);
 		expect(result.stdout).toMatch(/P1S 01P00A000000001 at 127\.0\.0\.1/);
 		expect(result.stdout).toMatch(/idle · nozzle 24\.5°C · bed 22°C/);
-		expect(result.stdout).toMatch(/AMS 0: PLA #FF6A13FF, empty/);
+		expect(result.stdout).toMatch(/AMS 0: PLA Orange, empty/);
 		expect(result.stdout).toMatch(/Firmware 01\.08\.00\.00/);
 	});
 
