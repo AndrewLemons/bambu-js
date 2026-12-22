@@ -11,6 +11,7 @@ import {
 	discoverPrinters,
 	type PrinterModel,
 	type PrinterStatus,
+	type TrayStatus,
 } from "bambu-js";
 
 const HELP = `Usage: bambu-js <command> [options]
@@ -99,18 +100,28 @@ function summary(status: PrinterStatus): string {
 	return parts.filter(Boolean).join(" · ");
 }
 
+function describeTray(tray: TrayStatus): string {
+	return `${tray.material ?? "unknown"} ${tray.colorName ?? tray.color ?? ""}`.trim();
+}
+
 function details(printer: BambuPrinter): string {
 	const { status } = printer;
 	const lines = [`${printer.model.name} ${printer.serial} at ${printer.host}`];
 	lines.push(`  ${summary(status)}`);
 	for (const unit of status.ams.units) {
 		const trays = unit.trays
-			.map((t) => (t.empty ? "empty" : `${t.material} ${t.color ?? ""}`.trim()))
+			.map((t) => (t.empty ? "empty" : describeTray(t)))
 			.join(", ");
-		lines.push(`  AMS ${unit.id}: ${trays}`);
+		const notes = [
+			unit.humidity !== null && `${unit.humidity}% humidity`,
+			unit.drying?.active && `drying, ${unit.drying.remainingMinutes} min left`,
+		].filter(Boolean);
+		lines.push(
+			`  AMS ${unit.id}: ${trays}${notes.length ? ` (${notes.join(", ")})` : ""}`,
+		);
 	}
 	for (const tray of status.ams.external) {
-		if (!tray.empty) lines.push(`  External spool: ${tray.material}`);
+		if (!tray.empty) lines.push(`  External spool: ${describeTray(tray)}`);
 	}
 	for (const alert of status.hms) {
 		lines.push(
@@ -122,8 +133,17 @@ function details(printer: BambuPrinter): string {
 			`  Print error ${status.printError.code}: ${status.printError.message ?? "unknown code"}`,
 		);
 	}
+	if (status.doorOpen) lines.push("  The door is open");
 	const firmware = printer.firmware?.find((m) => m.name === "ota")?.sw_ver;
-	if (firmware) lines.push(`  Firmware ${firmware}`);
+	const { newVersion } = status.firmware;
+	if (firmware) {
+		lines.push(
+			`  Firmware ${firmware}${newVersion ? ` (${newVersion} is available)` : ""}`,
+		);
+	}
+	if (status.developerMode === false) {
+		lines.push("  Developer Mode is off, so the printer ignores most commands");
+	}
 	return lines.join("\n");
 }
 
