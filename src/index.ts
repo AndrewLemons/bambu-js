@@ -35,6 +35,7 @@ export {
 	FileTransferError,
 	TimeoutError,
 } from "./errors";
+export { filamentColorName, filamentName } from "./filaments";
 export type {
 	FileClientOptions,
 	FileEntry,
