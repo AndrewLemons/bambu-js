@@ -12,7 +12,7 @@
  * @module
  */
 import { BambuError } from "./errors";
-import type { LightNode, ModelInfo } from "./models";
+import type { FanName, LightNode, ModelInfo } from "./models";
 import type { LightMode, SpeedLevel } from "./state/status";
 
 /**
@@ -30,8 +30,7 @@ export type BedType =
 	| "hot_plate"
 	| "textured_plate";
 
-/** Fans that can be set with {@link setFan}. */
-export type FanName = "partCooling" | "auxiliary" | "chamber";
+export type { FanName };
 
 const SPEED_IDS: Record<SpeedLevel, string> = {
 	silent: "1",
@@ -44,6 +43,7 @@ const FAN_INDEX: Record<FanName, number> = {
 	partCooling: 1,
 	auxiliary: 2,
 	chamber: 3,
+	secondaryAuxiliary: 10,
 };
 
 function invalid(message: string): BambuError {

@@ -161,19 +161,19 @@ npx bambu-js status --host 192.168.1.50 --serial 01P00A000000001 --access-code 1
 
 ## Supported printers
 
-| Model              | Camera | Notes                                                                   |
-| ------------------ | ------ | ----------------------------------------------------------------------- |
-| A1, A1 mini        | JPEG   |                                                                         |
-| A2L                | JPEG   | Pass `model: "A2L"`                                                     |
-| P1P, P1S           | JPEG   |                                                                         |
-| P2S                | RTSP   | Pass `model: "P2S"`. TLS is capped at 1.2 to work around a firmware bug |
-| X1, X1 Carbon, X1E | RTSP   | Pass `model: "X1"` for the non-Carbon X1                                |
-| X2D                | RTSP   | Pass `model: "X2D"`                                                     |
-| H2D, H2D Pro       | RTSP   | Pass `model: "H2D_PRO"` for the Pro                                     |
-| H2S                | RTSP   | Pass `model: "H2S"`                                                     |
-| H2C                | RTSP   | Pass `model: "H2C"`                                                     |
+| Model               | Camera | Notes                                                                                |
+| ------------------- | ------ | ------------------------------------------------------------------------------------ |
+| A1, A1 mini, A2L    | JPEG   |                                                                                      |
+| P1P, P1S            | JPEG   |                                                                                      |
+| P2S                 | RTSP   | TLS is capped at 1.2 to work around a firmware bug                                   |
+| P3C                 | RTSP   | Hotend rack with 7 slots; untested on a real printer                                 |
+| X1, X1 Carbon, X1E  | RTSP   |                                                                                      |
+| X2D                 | RTSP   | Dual nozzle                                                                          |
+| H2S, H2D, H2D Pro   | RTSP   | H2D and H2D Pro are dual nozzle                                                      |
+| H2C                 | RTSP   | Dual nozzle, with a 6-slot hotend rack                                               |
+| H3C                 | RTSP   | Hotend rack with 9 slots; untested on a real printer                                 |
 
-bambu-js reads the model from the serial number when it knows the prefix. For the models marked above, pass `model` yourself. JPEG cameras need no setup. RTSP cameras need ffmpeg, and "LAN Mode Liveview" switched on at the printer.
+bambu-js reads the model from the serial number, so you don't need to pass `model`. JPEG cameras need no setup. RTSP cameras need ffmpeg, and "LAN Mode Liveview" switched on at the printer.
 
 The P1S and H2D have had the most testing on real printers. The other models use the same protocol, and bambu-js handles their known differences in file URLs, AMS mapping, nozzle layout, and report fields. If something is wrong on your printer, please [open an issue](https://github.com/AndrewLemons/bambu-js/issues/new/choose) and include a sample report.
 

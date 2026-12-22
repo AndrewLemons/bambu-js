@@ -52,8 +52,8 @@ export interface BambuPrinterOptions {
 	/** LAN access code, shown under Settings › Network (or WLAN) on the printer. */
 	accessCode: string;
 	/**
-	 * Printer model. Optional for models whose serial-number prefix is known
-	 * (A1, A1 mini, P1P, P1S, X1C, X1E, H2D); required for the rest.
+	 * Printer model. Optional: it's read from the serial number. Pass it if the
+	 * serial's prefix isn't one the library knows.
 	 */
 	model?: PrinterModel;
 	/** Milliseconds to wait for the connection and first status. Defaults to 10 000. */
