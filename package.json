@@ -73,7 +73,7 @@
 		"verify": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm check:exports"
 	},
 	"dependencies": {
-		"basic-ftp": "^5.0.5",
+		"basic-ftp": "^6.2.8",
 		"mqtt": "^5.18.1"
 	},
 	"devDependencies": {
