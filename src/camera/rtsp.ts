@@ -11,7 +11,7 @@ const EOI = Buffer.from([0xff, 0xd9]);
  * FF D9 after a start marker is the real end of the image.
  */
 export class MjpegSplitter {
-	#buffer = Buffer.alloc(0);
+	#buffer: Buffer = Buffer.alloc(0);
 
 	constructor(private readonly maxFrameSize: number) {}
 
