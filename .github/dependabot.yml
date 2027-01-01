@@ -22,3 +22,8 @@ updates:
       dev-dependencies:
         dependency-type: development
         update-types: [minor, patch]
+    ignore:
+      # Keep these types on the oldest Node version in "engines", so the
+      # typecheck catches APIs that version doesn't have.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
