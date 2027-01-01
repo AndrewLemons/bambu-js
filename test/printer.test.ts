@@ -566,6 +566,38 @@ describe("BambuPrinter", () => {
 		expect(printer.connected).toBe(true);
 	});
 
+	it("keeps retrying when the printer refuses a reconnect", async () => {
+		const { fake, printer } = await setup({}, { reconnect: { delay: 50 } });
+		await printer.connect();
+		// The drop itself can raise an error too, so wait for the refusal.
+		const refused = new Promise<void>((resolve) => {
+			printer.on("error", (error) => {
+				if (/server unavailable/i.test(error.message)) resolve();
+			});
+		});
+		fake.refuseWith = 3; // server unavailable
+		fake.dropClients();
+		await refused;
+		const reconnected = nextEvent(printer, "connect");
+		fake.refuseWith = undefined;
+		await reconnected;
+		expect(printer.connected).toBe(true);
+	});
+
+	it("stops retrying when the access code is rejected on reconnect", async () => {
+		const { fake, printer } = await setup({}, { reconnect: { delay: 50 } });
+		await printer.connect();
+		const closed = nextEvent(printer, "close");
+		fake.refuseWith = 5; // not authorized
+		fake.dropClients();
+		await closed;
+		let retries = 0;
+		printer.on("reconnecting", () => retries++);
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect(retries).toBe(0);
+		expect(printer.connected).toBe(false);
+	});
+
 	it("stays down after disconnect() and emits close", async () => {
 		const { printer } = await setup();
 		await printer.connect();
