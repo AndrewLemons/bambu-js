@@ -1138,6 +1138,9 @@ export class BambuPrinter extends EventEmitter<PrinterEvents> {
 				: {}),
 			connectTimeout: timeout,
 			reconnectPeriod: reconnect === false ? 0 : reconnectDelay,
+			// A busy or booting printer can refuse a login for a moment. Rejected
+			// access codes do end the session, in the "error" handler below.
+			reconnectOnConnackError: true,
 			// Never send a command late: a queued "stop" replayed after a
 			// reconnect could cancel the next print.
 			queueQoSZero: false,
