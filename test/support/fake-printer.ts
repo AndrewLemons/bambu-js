@@ -49,6 +49,8 @@ export interface FakePrinter {
 	dropClients(): void;
 	/** Frames the camera will send, in order, looping. */
 	cameraFrames: Buffer[];
+	/** When set, logins are refused with this MQTT 3.1.1 return code. */
+	refuseWith: number | undefined;
 	close(): Promise<void>;
 }
 
@@ -140,9 +142,9 @@ export async function startFakePrinter(
 	const broker = await Aedes.createBroker({
 		authenticate: (_client, username, password, done) => {
 			const ok = username === "bblp" && password?.toString() === accessCode;
-			if (ok) return done(null, true);
-			const error = Object.assign(new Error("Not authorized"), {
-				returnCode: 5,
+			if (ok && fake.refuseWith === undefined) return done(null, true);
+			const error = Object.assign(new Error("Connection refused"), {
+				returnCode: fake.refuseWith ?? 5,
 			});
 			done(error as never, false);
 		},
@@ -161,6 +163,7 @@ export async function startFakePrinter(
 		state: mergeReport({}, options.state ?? DEFAULT_STATE),
 		requests: [],
 		cameraFrames: [fakeJpeg(1), fakeJpeg(2), fakeJpeg(3)],
+		refuseWith: undefined,
 		send(message) {
 			broker.publish(
 				{

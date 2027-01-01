@@ -74,7 +74,7 @@
 	},
 	"dependencies": {
 		"basic-ftp": "^6.2.8",
-		"mqtt": "^5.13.3"
+		"mqtt": "^5.18.1"
 	},
 	"devDependencies": {
 		"@arethetypeswrong/cli": "^0.18.6",
