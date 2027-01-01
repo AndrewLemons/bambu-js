@@ -81,7 +81,7 @@
 		"@biomejs/biome": "^2.6.11",
 		"@commitlint/cli": "^21.3.0",
 		"@commitlint/config-conventional": "^21.3.0",
-		"@types/node": "^20.19.43",
+		"@types/node": "^26.6.12",
 		"@vitest/coverage-v8": "^5.1.2",
 		"aedes": "^2.1.0",
 		"ftp-srv": "^4.6.3",
