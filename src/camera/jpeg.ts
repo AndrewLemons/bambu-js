@@ -33,7 +33,7 @@ export function isJpeg(data: Uint8Array): boolean {
  * by a complete JPEG.
  */
 export class JpegFrameParser {
-	#buffer = Buffer.alloc(0);
+	#buffer: Buffer = Buffer.alloc(0);
 
 	constructor(private readonly maxFrameSize: number) {}
 
