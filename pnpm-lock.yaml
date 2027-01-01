@@ -23,7 +23,7 @@ importers:
         version: 2.6.11
       '@commitlint/cli':
         specifier: ^21.3.0
-        version: 21.3.0(conventional-commits-parser@7.1.5)(typescript@5.8.3)
+        version: 21.3.0(conventional-commits-parser@7.1.5)(typescript@6.0.3)
       '@commitlint/config-conventional':
         specifier: ^21.3.0
         version: 21.3.0
@@ -50,16 +50,16 @@ importers:
         version: 5.5.0
       tsdown:
         specifier: ^0.23.10
-        version: 0.23.10(@arethetypeswrong/core@0.18.5)(publint@0.3.25)(tsx@4.23.16)(typescript@5.8.3)
+        version: 0.23.10(@arethetypeswrong/core@0.18.5)(publint@0.3.25)(tsx@4.23.16)(typescript@6.0.3)
       tsx:
         specifier: ^4.23.16
         version: 4.23.16
       typedoc:
         specifier: ^0.28.20
-        version: 0.28.20(typescript@5.8.3)
+        version: 0.28.20(typescript@6.0.3)
       typescript:
-        specifier: ^5
-        version: 5.8.3
+        specifier: ^6
+        version: 6.0.3
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@20.19.43)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@20.19.43)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
@@ -806,6 +806,7 @@ packages:
   basic-ftp@5.0.5:
     resolution: {integrity: sha512-4Bcg1P8xhUuqcii/S0Z9wiHIrQVPMermM1any+MX5GeGD7faD3/msQUDGLol9wOcz4/jbg/WJnGqoJF6LiBdtg==}
     engines: {node: '>=10.0.0'}
+    deprecated: Security vulnerability fixed in 5.2.1, please upgrade
 
   bl@6.0.14:
     resolution: {integrity: sha512-TJfbvGdL7KFGxTsEbsED7avqpFdY56q9IW0/aiytyheJzxST/+Io6cx/4Qx0K2/u0BPRDs65mjaQzYvMZeNocQ==}
@@ -1743,8 +1744,8 @@ packages:
     engines: {node: '>=14.17'}
     hasBin: true
 
-  typescript@5.8.3:
-    resolution: {integrity: sha512-p1diW6TqL9L07nNxvRMM7hMMw4c5XOo/1ibL4aAIGmSAt9slTE1Xgw5KWuof2uTOvCg9BY7ZRi+GaF+7sfgPeQ==}
+  typescript@6.0.3:
+    resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
     engines: {node: '>=14.17'}
     hasBin: true
 
@@ -2050,12 +2051,12 @@ snapshots:
   '@colors/colors@1.5.0':
     optional: true
 
-  '@commitlint/cli@21.3.0(conventional-commits-parser@7.1.5)(typescript@5.8.3)':
+  '@commitlint/cli@21.3.0(conventional-commits-parser@7.1.5)(typescript@6.0.3)':
     dependencies:
       '@commitlint/config-conventional': 21.3.0
       '@commitlint/format': 21.3.0
       '@commitlint/lint': 21.3.0
-      '@commitlint/load': 21.3.0(typescript@5.8.3)
+      '@commitlint/load': 21.3.0(typescript@6.0.3)
       '@commitlint/read': 21.3.0(conventional-commits-parser@7.1.5)
       '@commitlint/types': 21.3.0
       tinyexec: 1.5.1
@@ -2099,13 +2100,13 @@ snapshots:
       '@commitlint/rules': 21.3.0
       '@commitlint/types': 21.3.0
 
-  '@commitlint/load@21.3.0(typescript@5.8.3)':
+  '@commitlint/load@21.3.0(typescript@6.0.3)':
     dependencies:
       '@commitlint/config-validator': 21.3.0
       '@commitlint/execute-rule': 21.0.1
       '@commitlint/resolve-extends': 21.3.0
       '@commitlint/types': 21.3.0
-      cosmiconfig: 9.0.2(typescript@5.8.3)
+      cosmiconfig: 9.0.2(typescript@6.0.3)
       es-toolkit: 1.54.0
       is-plain-obj: 4.1.0
       jiti: 2.7.0
@@ -2730,14 +2731,14 @@ snapshots:
       '@simple-libs/stream-utils': 2.0.0
       argue-cli: 3.2.1
 
-  cosmiconfig@9.0.2(typescript@5.8.3):
+  cosmiconfig@9.0.2(typescript@6.0.3):
     dependencies:
       env-paths: 2.2.1
       import-fresh: 3.3.1
       js-yaml: 4.3.3
       parse-json: 5.2.0
     optionalDependencies:
-      typescript: 5.8.3
+      typescript: 6.0.3
 
   debug@4.4.1:
     dependencies:
@@ -3314,14 +3315,14 @@ snapshots:
       glob: 6.0.4
     optional: true
 
-  rolldown-plugin-dts@0.31.2(rolldown@1.5.1)(typescript@5.8.3):
+  rolldown-plugin-dts@0.31.2(rolldown@1.5.1)(typescript@6.0.3):
     dependencies:
       get-tsconfig: 5.0.0-beta.7
       obug: 3.0.0
       rolldown: 1.5.1
       yuku: 0.30.2
     optionalDependencies:
-      typescript: 5.8.3
+      typescript: 6.0.3
     transitivePeerDependencies:
       - '@yuku-toolchain/wasm'
 
@@ -3443,7 +3444,7 @@ snapshots:
 
   tinyrainbow@3.2.1: {}
 
-  tsdown@0.23.10(@arethetypeswrong/core@0.18.5)(publint@0.3.25)(tsx@4.23.16)(typescript@5.8.3):
+  tsdown@0.23.10(@arethetypeswrong/core@0.18.5)(publint@0.3.25)(tsx@4.23.16)(typescript@6.0.3):
     dependencies:
       cac: 7.1.1
       defu: 6.1.7
@@ -3453,7 +3454,7 @@ snapshots:
       obug: 3.0.0
       picomatch: 4.0.7
       rolldown: 1.5.1
-      rolldown-plugin-dts: 0.31.2(rolldown@1.5.1)(typescript@5.8.3)
+      rolldown-plugin-dts: 0.31.2(rolldown@1.5.1)(typescript@6.0.3)
       tinyexec: 1.5.1
       tinyglobby: 0.2.17
       tinyps: 0.5.2
@@ -3463,7 +3464,7 @@ snapshots:
       '@arethetypeswrong/core': 0.18.5
       publint: 0.3.25
       tsx: 4.23.16
-      typescript: 5.8.3
+      typescript: 6.0.3
     transitivePeerDependencies:
       - '@volar/typescript'
       - '@vue/language-core'
@@ -3489,18 +3490,18 @@ snapshots:
 
   typedarray@0.0.6: {}
 
-  typedoc@0.28.20(typescript@5.8.3):
+  typedoc@0.28.20(typescript@6.0.3):
     dependencies:
       '@gerrit0/mini-shiki': 3.23.0
       lunr: 2.3.9
       markdown-it: 14.3.4
       minimatch: 10.2.6
-      typescript: 5.8.3
+      typescript: 6.0.3
       yaml: 2.9.1
 
   typescript@5.6.1-rc: {}
 
-  typescript@5.8.3: {}
+  typescript@6.0.3: {}
 
   uc.micro@2.1.0: {}
 
