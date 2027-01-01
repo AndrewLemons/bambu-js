@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.1.1](https://github.com/AndrewLemons/bambu-js/compare/v4.1.0...v4.1.1) (2027-01-01)
+
+
+### Bug Fixes
+
+* **deps:** bump basic-ftp from 5.0.5 to 6.2.8 ([#34](https://github.com/AndrewLemons/bambu-js/issues/34)) ([3936acd](https://github.com/AndrewLemons/bambu-js/commit/3936acdb0ecb2354b1a8a8b686bdc5bb74bd7c7a))
+* **deps:** bump mqtt from 5.13.3 to 5.18.1 ([#36](https://github.com/AndrewLemons/bambu-js/issues/36)) ([7453f11](https://github.com/AndrewLemons/bambu-js/commit/7453f11c8365b0827904704aa9d031670bc16f9c))
+* **hms:** update the HMS message catalog ([#31](https://github.com/AndrewLemons/bambu-js/issues/31)) ([46f2428](https://github.com/AndrewLemons/bambu-js/commit/46f24289ff46c732e0128354834bfbecc999fe9b))
+
 ## [4.1.0](https://github.com/AndrewLemons/bambu-js/compare/v4.0.0...v4.1.0) (2026-12-22)
 
 
